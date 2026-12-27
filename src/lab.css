@@ -508,6 +508,47 @@ body:has(#options[open]) #phoneModel span:last-child svg {
 #phoneSettings .segments {
   margin: 12px 0 20px;
 }
+#devices .segments[data-fade] {
+  margin: 4px 0 18px;
+  gap: 2px;
+}
+[data-fade] button {
+  gap: 7px;
+}
+[data-fade] button::before {
+  content: '';
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px #ffffff52;
+}
+[data-fade] svg {
+  width: 13px;
+  height: 13px;
+}
+@media (min-width: 761px) {
+  body:has(#lab[open]) #paint {
+    margin-right: max(2.5vw, 50vw - 456px);
+    max-width: 40vw;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #lab :is(#labControls, header button, footer) {
+    transition: opacity 160ms;
+  }
+}
+body:has(#paint[open]:not([inert])) #lab :is(#labControls, header button, footer) {
+  opacity: 0;
+}
+@media (max-width: 365px), (min-width: 761px) and (max-width: 850px) {
+  [data-fade] button {
+    gap: 4px;
+  }
+  [data-fade] svg {
+    display: none;
+  }
+}
 #devices output {
   color: var(--muted);
 }
@@ -607,13 +648,25 @@ body:has(#options[open]) #phoneModel span:last-child svg {
     font-size: 16px;
   }
   #labBody:has([data-view='phone']) {
-    --preview-height: clamp(204px, 94dvh - 404px, 350px);
+    --preview-height: clamp(180px, 94dvh - 510px, 310px);
     scroll-padding-top: calc(var(--preview-height) + 14px);
   }
   #stage[data-view='phone'] {
     height: var(--preview-height);
   }
-  @media (min-height: 530px) {
+  body:has(#paint[open]:not([inert])) #lab #stage {
+    position: sticky;
+    height: calc(min(94dvh, 820px) - var(--drawer-height, 0px) - 64px);
+  }
+  body:has(#paint[open]) #lab :is(.rail, #expandPhone [data-icon]) {
+    visibility: hidden;
+  }
+  @media (max-height: 710px) {
+    body:has(#lab[open]) #paint {
+      max-height: 68dvh;
+    }
+  }
+  @media (min-height: 600px) {
     #stage[data-view='phone'] {
       position: sticky;
       z-index: 2;

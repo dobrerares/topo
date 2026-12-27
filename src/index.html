@@ -105,7 +105,7 @@
           <section>
             <div class="row">
               <h2>Terrain</h2>
-              <button class="subtle" id="reset" data-icon="undo" title="Reset terrain, zoom and position">
+              <button class="subtle" id="reset" data-icon="reset" title="Reset terrain, zoom and position">
                 Reset
               </button>
             </div>
@@ -229,9 +229,11 @@
               </div>
               <label for="quiet" class="row">Clock fade <output id="quietVal"></output></label>
               <input type="range" min="0" max="100" id="quiet" value="58" />
+              <div class="segments" data-fade="clock" role="group" aria-label="Clock fade color"></div>
             </div>
             <label for="edgeFade" class="row">Edge fade <output id="edgeFadeVal"></output></label>
             <input type="range" min="0" max="100" id="edgeFade" value="0" />
+            <div class="segments" data-fade="edge" role="group" aria-label="Edge fade color"></div>
             <label for="edgeReach" class="row">Fade reach <output id="edgeReachVal"></output></label>
             <input type="range" min="5" max="50" id="edgeReach" value="25" />
             <p id="phoneNote">Fades are included. The clock and icons are preview only.</p>
@@ -351,7 +353,7 @@
         <div id="stops"></div>
         <div class="row" id="paletteActions">
           <button class="subtle" id="reverse" data-icon="swap">Reverse</button>
-          <button class="subtle" id="restore" data-icon="undo">Restore</button>
+          <button class="subtle" id="restore" data-icon="reset">Restore</button>
           <button class="subtle" id="generate" data-icon="shuffle">Generate</button>
         </div>
         <h3>Favorites</h3>
@@ -370,16 +372,11 @@
       </div>
       <div class="foot"><button class="primary close">Done</button></div>
     </dialog>
-    <dialog id="terrain" class="drawer" aria-label="Terrain settings">
+    <dialog id="terrain" class="drawer" aria-labelledby="terrainTitle">
       <div class="row">
-        <h2>Terrain</h2>
-        <button class="square close" aria-label="Close terrain" data-icon="x"></button>
+        <h2 id="terrainTitle"></h2>
+        <button class="square close" aria-label="Close settings" data-icon="x"></button>
       </div>
-      <nav class="segments" aria-label="Terrain tools">
-        <button data-pane-id="surface">Surface</button>
-        <button data-pane-id="lighting">Sunlight</button>
-        <button data-pane-id="camera">3D relief</button>
-      </nav>
       <div class="body">
         <div id="surface">
           <div id="surfaces" role="group" aria-label="Surface style">
@@ -468,7 +465,7 @@
           <p id="sunHint"></p>
         </div>
         <div id="camera" hidden>
-          <label class="toggle">3D relief<input id="reliefOn" type="checkbox" role="switch" /></label>
+          <label class="toggle">Enable 3D view<input id="reliefOn" type="checkbox" role="switch" /></label>
           <p>Drag the map to orbit. Hold Shift while dragging to pan. Pinch or scroll to zoom.</p>
           <label class="slider"
             ><span class="row">Tilt<output id="tiltVal"></output></span>

@@ -33,6 +33,8 @@ Open **GPX route** to import a track or route (up to 10 MB and 100,000 points). 
 
 Open **Export** and choose **Screen**, **Phone** or **Print**. Screen supports custom dimensions. Phone includes model presets and a lock-screen preview. Both let you adjust the crop, add a region title and fade the edges. The clock and hardware are preview-only. Print frames a map at 2400 × 3000 px. PNGs render at the selected size. For an editable SVG, use Flat, Bands or Elevation with sunlight and 3D off, then choose SVG in Screen or Phone. Use **Share design** in the editor to share a preset design.
 
+Edge fade and the phone’s clock fade each have their own color. **Neutral** darkens toward black, **Palette** follows the darkest swatch, and **Custom** opens the color picker. Increase the fade above 0% to see it. Both PNG and SVG include the fades.
+
 The compiled renderer is checked in. Only when changing `src/render.c`, run `./compile.sh` with Zig 0.14.1 on your path, then `node build.mjs`. The WebAssembly renderer processes four terrain pixels at a time and samples the 3D relief texture. Browsers without WebAssembly SIMD use a JavaScript fallback. Both paths render PNGs at the requested resolution.
 
 ## Sources and privacy

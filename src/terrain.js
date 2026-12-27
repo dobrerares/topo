@@ -141,15 +141,13 @@ function previewSurfaces() {
   }
 }
 $('surface').onchange = previewSurfaces;
-for (const button of document.querySelectorAll('[data-pane-id]'))
+const terrainTools = document.querySelectorAll('#toolsGrid [data-pane-id]');
+for (const button of terrainTools)
   button.onclick = () => {
     syncTerrain();
-    for (const tab of $('terrain').querySelectorAll('[data-pane-id]')) {
-      const selected = tab.dataset.paneId === button.dataset.paneId;
-      tab.setAttribute('aria-pressed', selected);
-      $(tab.dataset.paneId).hidden = !selected;
-    }
-    if (!$('terrain').open) $('terrain').showModal();
+    $('terrainTitle').textContent = button.firstElementChild.textContent;
+    for (const tool of terrainTools) $(tool.dataset.paneId).hidden = tool !== button;
+    $('terrain').showModal();
     $('terrain').querySelector('.body').scrollTop = 0;
     previewSurfaces();
   };

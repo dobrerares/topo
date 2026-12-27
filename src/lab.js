@@ -11,6 +11,7 @@ let cursor = -1,
 const channels = ['mid', 'bands', 'opacity', 'grain'];
 const controls = ['density', 'weight', 'shade', 'typeSize', 'frequency'];
 const fades = ['quiet', 'edgeFade', 'edgeReach'];
+const fadeColors = { clock: 'neutral', edge: 'neutral' };
 const values = (ids) => ids.map((id) => +$(id).value);
 const mix = () => ({ palette, colors: [...colors], snow, limits: [...limits] });
 const snapshot = () => ({
@@ -33,6 +34,7 @@ const snapshot = () => ({
   zoom,
   terrain: values(controls),
   fades: values(fades),
+  fadeColors: { ...fadeColors },
   layers: [...named],
   shapes: [...shapes],
   strokes: { ...strokes },
@@ -119,6 +121,7 @@ function applyDesign(s) {
   applyMix(s);
   setValues(controls, s.terrain);
   setValues(fades, s.fades ?? fades.map((id) => $(id).defaultValue));
+  for (const key of Object.keys(fadeColors)) fadeColors[key] = s.fadeColors?.[key] ?? 'neutral';
   $('edgeReach').disabled = +$('edgeFade').value === 0;
   shapes.clear();
   named.clear();
@@ -273,6 +276,11 @@ async function readRecipe(value) {
       s.region >= presetCount ||
       !validValues(s.terrain, controls) ||
       (s.fades !== undefined && !validValues(s.fades, fades)) ||
+      (s.fadeColors !== undefined &&
+        !Object.keys(fadeColors).every((key) => {
+          const color = s.fadeColors?.[key];
+          return color === 'neutral' || color === 'palette' || isHex(color);
+        })) ||
       (s.font !== undefined && (typeof s.font !== 'string' || !Object.hasOwn(labelFonts, s.font))) ||
       !isHex(s.ink) ||
       !validLayers(s.layers) ||
@@ -334,6 +342,61 @@ $('loadDesign').onclick = async () => {
   else $('shareStatus').textContent = 'Use a valid Topo link or code.';
 };
 
+// Save the palette choice, not a resolved color: changing the palette should
+// also change its fade, even when a custom mix has its darkest stop last.
+function fadeColor(choice) {
+  if (choice === 'neutral') return '#000000';
+  if (choice !== 'palette') return choice;
+  const stops = style === 'altitude' ? [...colors, snow] : colors;
+  const luminance = (hex) => {
+    const [r, g, b] = hex
+      .slice(1)
+      .match(/../g)
+      .map((pair) => {
+        const v = parseInt(pair, 16) / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  return stops.reduce((a, b) => (luminance(a) <= luminance(b) ? a : b));
+}
+const fadeGroups = document.querySelectorAll('[data-fade]');
+for (const group of fadeGroups) {
+  const key = group.dataset.fade;
+  for (const label of ['Neutral', 'Palette', 'Custom']) {
+    const button = document.createElement('button');
+    const mode = label.toLowerCase();
+    button.value = mode;
+    button.textContent = label;
+    group.append(button);
+    if (mode !== 'custom') {
+      button.onclick = () => {
+        fadeColors[key] = mode;
+        previewFades();
+        recordDesign();
+      };
+      continue;
+    }
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.insertAdjacentHTML('beforeend', icon('pen'));
+    button.onclick = () => {
+      const previous = fadeColors[key];
+      pickColor(
+        group.getAttribute('aria-label'),
+        button.dataset.hex ?? colors[1],
+        (hex) => {
+          fadeColors[key] = hex;
+          previewFades();
+        },
+        (applied) => {
+          if (!applied) fadeColors[key] = previous;
+          previewFades();
+        },
+      );
+    };
+  }
+}
+
 // Measure reach against the short edge so all four sides fade over the same distance.
 function fadeLayers(width, height, phone) {
   const [clock, edge, reach] = values(fades);
@@ -342,6 +405,7 @@ function fadeLayers(width, height, phone) {
   if (phone && clock)
     layers.push({
       id: 'clock',
+      color: fadeColor(fadeColors.clock),
       vertical: true,
       opacity: clock / 100,
       stops: [
@@ -350,10 +414,12 @@ function fadeLayers(width, height, phone) {
       ],
     });
   if (edge) {
+    const color = fadeColor(fadeColors.edge);
     for (const vertical of [false, true]) {
       const stop = depth / (vertical ? height : width);
       layers.push({
         id: vertical ? 'edge-y' : 'edge-x',
+        color,
         vertical,
         opacity: edge / 100,
         stops: [
@@ -373,9 +439,13 @@ function drawFades(canvas, phone) {
   const ctx = canvas.getContext('2d');
   const { width, height } = canvas;
   ctx.save();
-  for (const { vertical, opacity, stops } of fadeLayers(width, height, phone)) {
+  for (const { vertical, opacity, stops, color } of fadeLayers(width, height, phone)) {
     const fade = ctx.createLinearGradient(0, 0, vertical ? 0 : width, vertical ? height : 0);
-    for (const [offset, alpha] of stops) fade.addColorStop(offset, `rgba(5,11,20,${alpha})`);
+    const rgb = color
+      .slice(1)
+      .match(/../g)
+      .map((pair) => parseInt(pair, 16));
+    for (const [offset, alpha] of stops) fade.addColorStop(offset, `rgba(${rgb},${alpha})`);
     ctx.globalAlpha = opacity;
     ctx.fillStyle = fade;
     ctx.fillRect(0, 0, width, height);
@@ -383,6 +453,18 @@ function drawFades(canvas, phone) {
   ctx.restore();
 }
 function previewFades() {
+  for (const group of fadeGroups) {
+    const choice = fadeColors[group.dataset.fade];
+    for (const button of group.children) {
+      const mode = button.value;
+      const active = mode === 'custom' ? isHex(choice) : choice === mode;
+      if (mode === 'custom' && active) button.dataset.hex = choice;
+      const color = mode === 'custom' ? (button.dataset.hex ?? colors[1]) : fadeColor(mode);
+      button.style.setProperty('--swatch', color);
+      button.title = `${button.textContent} · ${color.toUpperCase()}`;
+      button.setAttribute('aria-pressed', active);
+    }
+  }
   const phone = tab === 'phone';
   const layer = phone ? handset.querySelector('.fadeLayer') : $('desktopFade');
   layer.getContext('2d').clearRect(0, 0, layer.width, layer.height);

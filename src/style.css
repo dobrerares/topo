@@ -1725,6 +1725,10 @@ a {
   .square.close {
     margin: -8px -10px -8px 0;
   }
+  .drawer .square.close {
+    margin-bottom: 0;
+    outline-offset: -2px;
+  }
   .tools {
     gap: 2px;
     top: 13px;
@@ -1765,9 +1769,16 @@ a {
   .drawer .body {
     padding-bottom: 18px;
   }
-  body:has(.drawer[open]:not([inert])) .location {
+  body:has(.drawer[open]:not([inert])) :is(.panel, .location, .tools, #about, .brand) {
     visibility: hidden;
     opacity: 0;
+  }
+  /* Animate the drawer, not the canvas dimensions: each resize redraws the terrain. */
+  body:has(.drawer[open]):not(:has(#lab[open])) .art {
+    transition: none;
+  }
+  body:has(.drawer[open]:not([inert])):not(:has(#lab[open])) .art {
+    height: calc(100dvh - var(--drawer-height, 65dvh) + 22px);
   }
   .location {
     transition:
@@ -2065,6 +2076,7 @@ body:has(#paint[open]:not([inert])) :is(#colors, #labels, .panel) {
 }
 #mix label {
   margin-left: auto;
+  margin-right: 10px;
   color: var(--muted);
   font: 12px monospace;
 }
@@ -2188,11 +2200,6 @@ body:has(#paint[open]:not([inert])) :is(#colors, #labels, .panel) {
 }
 #sheetBar #exportSize {
   display: none;
-}
-@media (max-width: 760px) {
-  body:has(#paint[open]) .art {
-    height: max(calc(var(--peek) + 18px), 100dvh - 23dvh - 310px);
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .swatch:after {
@@ -2562,6 +2569,10 @@ body:has(#paint[open]:not([inert])) :is(#colors, #labels, .panel) {
   position: absolute;
   font: 12px monospace;
   color: var(--muted);
+  z-index: 1;
+  background: #13212e;
+  padding: 2px;
+  border-radius: 50%;
   transform: translate(-50%, -50%);
 }
 #compass span:nth-child(1) {
@@ -2708,6 +2719,13 @@ body:has(#paint[open]:not([inert])) :is(#colors, #labels, .panel) {
   #compass {
     width: 100%;
     margin: 4px auto;
+  }
+  #compass i {
+    height: 50%;
+  }
+  #compass i:before {
+    width: 16px;
+    height: 16px;
   }
   #solarInputs:not([hidden]) + #sunDial #compass {
     display: none;

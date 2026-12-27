@@ -13,7 +13,8 @@ const icons = {
   expand: 'M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5',
   shuffle: 'M3 6h2c5 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-3.5M14 9c1.5-2 2.5-3 4-3h3m-3-3 3 3-3 3',
   pen: 'M15 5l4 4m-16 12 5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16z',
-  undo: 'M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6',
+  undo: 'M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2',
+  reset: 'M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6',
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
   desktop: 'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM8 21h8m-4-4v4',
   phone: 'M7 2h10q1 0 1 2v16q0 2-1 2H7q-1 0-1-2V4q0-2 1-2ZM11 18h2',
@@ -1543,11 +1544,7 @@ function colorButton(button, label, index) {
   };
   show(button.value);
   button.onclick = () => {
-    const original = button.value;
-    $('paintTitle').textContent = label;
-    $('previous').firstElementChild.style.background = original;
-    let s, v;
-    function preview(hex, typing = false) {
+    pickColor(label, button.value, (hex) => {
       show(hex);
       if (button.id === 'pathColor') saveStroke();
       if (index !== undefined) {
@@ -1556,94 +1553,102 @@ function colorButton(button, label, index) {
         swatches();
       }
       update();
-      spectrum.style.setProperty('--base', `hsl(${hue.value} 100% 50%)`);
-      spectrum.style.setProperty('--x', s * 100 + '%');
-      spectrum.style.setProperty('--y', (1 - v) * 100 + '%');
-      spectrum.setAttribute(
-        'aria-label',
-        `Saturation ${Math.round(s * 100)}%, brightness ${Math.round(v * 100)}%. Use arrow keys to adjust.`,
-      );
-      $('previous').lastElementChild.style.background = hex;
-      if (!typing) code.value = hex.toUpperCase();
-    }
-    function read(hex, typing = false) {
-      const [r, g, b] = hex
-          .slice(1)
-          .match(/../g)
-          .map((t) => parseInt(t, 16) / 255),
-        max = Math.max(r, g, b),
-        d = max - Math.min(r, g, b);
-      if (d)
-        hue.value =
-          (((max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) + 6) % 6) * 60;
-      v = max;
-      s = max ? d / max : 0;
-      preview(hex, typing);
-    }
-    function mix() {
-      const channels = [5, 3, 1].map((i) => {
-        const k = (i + hue.value / 60) % 6;
-        return Math.round(255 * v * (1 - s * clamp(Math.min(k, 4 - k))))
-          .toString(16)
-          .padStart(2, '0');
-      });
-      preview('#' + channels.join(''));
-    }
-    spectrum.onpointerdown = spectrum.onpointermove = (e) => {
-      if (e.type === 'pointerdown') {
-        spectrum.focus({ preventScroll: true });
-        spectrum.setPointerCapture(e.pointerId);
-      }
-      if (!spectrum.hasPointerCapture(e.pointerId)) return;
-      const rect = spectrum.getBoundingClientRect();
-      s = clamp((e.clientX - rect.left) / rect.width);
-      v = 1 - clamp((e.clientY - rect.top) / rect.height);
-      mix();
-    };
-    spectrum.onkeydown = (e) => {
-      if (!e.key.startsWith('Arrow')) return;
-      e.preventDefault();
-      const d = e.shiftKey ? 0.1 : 0.01;
-      s = clamp(s + d * ((e.key === 'ArrowRight') - (e.key === 'ArrowLeft')));
-      v = clamp(v + d * ((e.key === 'ArrowUp') - (e.key === 'ArrowDown')));
-      mix();
-    };
-    hue.oninput = mix;
-    code.oninput = () => {
-      if (code.validity.valid) read('#' + code.value.replace('#', ''), true);
-    };
-    code.onkeydown = (e) => {
-      if (e.key === 'Enter') $('applyColor').click();
-    };
-    $('previous').onclick = () => {
-      transitionMap();
-      read(original);
-    };
-    $('samples').replaceChildren();
-    for (const hex of [...colors, '#ffffff', '#000000']) {
-      const b = document.createElement('button');
-      b.title = hex;
-      b.setAttribute('aria-label', 'Use ' + hex);
-      b.style.setProperty('--sample', hex);
-      b.onclick = () => {
-        transitionMap();
-        read(hex);
-      };
-      $('samples').append(b);
-    }
-    paint.returnValue = '';
-    paint.onclose = () => {
-      if (paint.returnValue !== 'apply') preview(original);
-      else update();
-    };
-    $('applyColor').onclick = () => {
-      if (code.reportValidity()) dismiss(paint, 'apply');
-    };
-    hue.value = 205;
-    read(original);
-    paint.showModal();
-    paint.querySelector('.body').scrollTop = 0;
+    });
   };
+}
+function pickColor(label, original, onPreview, finish = () => update()) {
+  $('paintTitle').textContent = label;
+  $('previous').firstElementChild.style.background = original;
+  let s, v;
+  function preview(hex, typing = false) {
+    onPreview(hex);
+    spectrum.style.setProperty('--base', `hsl(${hue.value} 100% 50%)`);
+    spectrum.style.setProperty('--x', s * 100 + '%');
+    spectrum.style.setProperty('--y', (1 - v) * 100 + '%');
+    spectrum.setAttribute(
+      'aria-label',
+      `Saturation ${Math.round(s * 100)}%, brightness ${Math.round(v * 100)}%. Use arrow keys to adjust.`,
+    );
+    $('previous').lastElementChild.style.background = hex;
+    if (!typing) code.value = hex.toUpperCase();
+  }
+  function read(hex, typing = false) {
+    const [r, g, b] = hex
+        .slice(1)
+        .match(/../g)
+        .map((t) => parseInt(t, 16) / 255),
+      max = Math.max(r, g, b),
+      d = max - Math.min(r, g, b);
+    if (d)
+      hue.value = (((max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) + 6) % 6) * 60;
+    v = max;
+    s = max ? d / max : 0;
+    preview(hex, typing);
+  }
+  function mix() {
+    const channels = [5, 3, 1].map((i) => {
+      const k = (i + hue.value / 60) % 6;
+      return Math.round(255 * v * (1 - s * clamp(Math.min(k, 4 - k))))
+        .toString(16)
+        .padStart(2, '0');
+    });
+    preview('#' + channels.join(''));
+  }
+  spectrum.onpointerdown = spectrum.onpointermove = (e) => {
+    if (e.type === 'pointerdown') {
+      spectrum.focus({ preventScroll: true });
+      spectrum.setPointerCapture(e.pointerId);
+    }
+    if (!spectrum.hasPointerCapture(e.pointerId)) return;
+    const rect = spectrum.getBoundingClientRect();
+    s = clamp((e.clientX - rect.left) / rect.width);
+    v = 1 - clamp((e.clientY - rect.top) / rect.height);
+    mix();
+  };
+  spectrum.onkeydown = (e) => {
+    if (!e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    const d = e.shiftKey ? 0.1 : 0.01;
+    s = clamp(s + d * ((e.key === 'ArrowRight') - (e.key === 'ArrowLeft')));
+    v = clamp(v + d * ((e.key === 'ArrowUp') - (e.key === 'ArrowDown')));
+    mix();
+  };
+  hue.oninput = mix;
+  code.oninput = () => {
+    if (code.validity.valid) read('#' + code.value.replace('#', ''), true);
+  };
+  code.onkeydown = (e) => {
+    if (e.key === 'Enter') $('applyColor').click();
+  };
+  $('previous').onclick = () => {
+    if (!lab.open) transitionMap();
+    read(original);
+  };
+  $('samples').replaceChildren();
+  for (const hex of [...colors, '#ffffff', '#000000']) {
+    const b = document.createElement('button');
+    b.title = hex;
+    b.setAttribute('aria-label', 'Use ' + hex);
+    b.style.setProperty('--sample', hex);
+    b.onclick = () => {
+      if (!lab.open) transitionMap();
+      read(hex);
+    };
+    $('samples').append(b);
+  }
+  paint.returnValue = '';
+  paint.onclose = () => {
+    const applied = paint.returnValue === 'apply';
+    if (!applied) preview(original);
+    finish(applied);
+  };
+  $('applyColor').onclick = () => {
+    if (code.reportValidity()) dismiss(paint, 'apply');
+  };
+  hue.value = 205;
+  read(original);
+  paint.showModal();
+  paint.querySelector('.body').scrollTop = 0;
 }
 colorButton($('textColor'), 'Label color');
 
@@ -1856,10 +1861,10 @@ function svgArtwork(w, h, caption) {
       );
     }
   }
-  for (const { id, vertical, stops, opacity } of fadeLayers(w, h, isPhone())) {
+  for (const { id, vertical, stops, opacity, color } of fadeLayers(w, h, isPhone())) {
     const gradient = add(svg, 'linearGradient', { id, x2: vertical ? 0 : 1, y2: vertical ? 1 : 0 });
     for (const [offset, alpha] of stops)
-      add(gradient, 'stop', { offset, 'stop-color': '#050b14', 'stop-opacity': alpha });
+      add(gradient, 'stop', { offset, 'stop-color': color, 'stop-opacity': alpha });
     add(svg, 'rect', { width: w, height: h, fill: `url(#${id})`, opacity });
   }
   return new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
@@ -1923,6 +1928,13 @@ function layout() {
 }
 mobile.onchange = layout;
 layout();
+// Keep the map centered in the space above the active mobile drawer.
+const drawerSize = new ResizeObserver(() => {
+  if (!mobile.matches) return;
+  const drawer = paint.open ? paint : document.querySelector('.drawer[open]');
+  if (drawer) document.body.style.setProperty('--drawer-height', drawer.offsetHeight + 'px');
+});
+for (const drawer of document.querySelectorAll('.drawer')) drawerSize.observe(drawer);
 toggle.onclick = (e) => {
   if (e.detail === 0) setSheet(main.classList.contains('folded'));
 };
