@@ -1,0 +1,75 @@
+#routes {
+  margin: auto var(--edge) auto auto;
+  width: var(--panel);
+  padding: 0;
+  overflow: hidden;
+  flex-direction: column;
+}
+#routes[open] {
+  display: flex;
+}
+#routes::backdrop {
+  background: transparent;
+}
+body:has(#paint[open]:not([inert])) #routes {
+  visibility: hidden;
+  opacity: 0;
+}
+#routes p {
+  font-size: 13px;
+  line-height: 1.45;
+}
+#routes p:empty {
+  display: none;
+}
+#routes .field {
+  justify-content: center;
+  min-height: 44px;
+}
+#routeError {
+  color: #ffb39e;
+}
+#routeHint {
+  color: #c0dceb;
+}
+#routeDetails {
+  margin-top: 18px;
+}
+#routeDetails .row > div {
+  min-width: 0;
+}
+#routeName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#routeSummary {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+#routeRemove {
+  color: #ffb39e;
+}
+#routeFit {
+  margin-bottom: 6px;
+}
+#routes .toggle:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+#routes input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 760px) {
+  #routes {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 510px;
+    max-height: 76dvh;
+    border-radius: 20px 20px 0 0;
+  }
+  #routes::backdrop {
+    background: #0002;
+  }
+}

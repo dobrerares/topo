@@ -618,7 +618,9 @@ input[type='color']::-webkit-color-swatch {
   background: var(--hover);
 }
 #outputSize {
-  font: 500 14px DM, sans-serif;
+  font:
+    500 14px DM,
+    sans-serif;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
@@ -832,31 +834,34 @@ input[type='checkbox'] {
   margin-left: auto;
   margin-right: 2px;
 }
-#labelsButton {
-  width: 100%;
-  margin: 14px -4px -4px;
-  padding: 6px 4px;
+.setting {
+  width: calc(100% + 12px);
+  margin-inline: -6px;
+  min-height: 42px;
+  padding: 6px;
   gap: 7px;
-  box-sizing: content-box;
   font-weight: 500;
 }
-#labelsButton span:first-child,
+.row + .setting {
+  margin-top: 9px;
+}
+.setting span:first-child,
 .toggle {
   display: flex;
   align-items: center;
   gap: 9px;
 }
-#labelsButton svg {
+.setting svg {
   width: 16px;
   height: 16px;
   color: var(--muted);
 }
-#layersState {
+.setting span:nth-child(2) {
   margin-left: auto;
   font-size: 12px;
   color: var(--muted);
 }
-#labelsButton span:last-child {
+.setting span:last-child {
   transform: rotate(-90deg);
 }
 #layerStatus,
@@ -1131,11 +1136,13 @@ a {
   min-height: 18px;
   margin-top: 15px;
 }
+#terrain,
 #labels {
   margin: auto var(--edge) auto auto;
   width: var(--panel);
   padding: 20px;
 }
+#terrain::backdrop,
 #labels::backdrop {
   background: transparent;
 }
@@ -1143,6 +1150,7 @@ a {
   font-size: 12px;
 }
 @media (max-width: 760px) {
+  #terrain,
   #labels {
     margin: auto auto 0;
     width: 100%;
@@ -1150,6 +1158,7 @@ a {
     border-radius: 20px 20px 0 0;
     padding-bottom: calc(22px + env(safe-area-inset-bottom));
   }
+  #terrain::backdrop,
   #labels::backdrop {
     background: #0002;
   }
@@ -1360,12 +1369,14 @@ a {
 .drawer .slider {
   margin-top: 18px;
 }
+#terrain,
 #labels,
 #colors {
   flex-direction: column;
   overflow: hidden;
   padding: 0;
 }
+#terrain[open],
 #labels[open],
 #colors[open] {
   display: flex;
@@ -1421,9 +1432,6 @@ a {
   .panel .primary {
     height: 52px;
     margin-top: 18px;
-  }
-  #labelsButton {
-    margin-top: 19px;
   }
 }
 #sheetBar {
@@ -1592,10 +1600,8 @@ a {
     width: 18px;
     height: 18px;
   }
-  #labelsButton {
-    min-height: 44px;
-    padding-block: 0;
-    margin: 20px -4px -8px;
+  .setting {
+    min-height: 48px;
   }
   .toggle {
     min-height: 50px;
@@ -1633,6 +1639,9 @@ a {
     top: 13px;
     right: 13px;
     padding: 1px 3px;
+  }
+  #preview span {
+    display: none;
   }
   .tools button {
     width: 44px;
@@ -2046,6 +2055,21 @@ body:has(#paint[open]:not([inert])) :is(#colors, #labels, .panel) {
   gap: 9px;
 }
 @media (min-width: 761px) {
+  .tools {
+    width: var(--panel);
+    border-radius: 18px;
+    justify-content: space-between;
+    background: var(--card);
+    border-color: #ffffff26;
+  }
+  .tools button {
+    width: 48px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .tools #preview {
+    width: 40%;
+  }
   .panel {
     --pad: clamp(20px, 3dvh, 26px);
   }
@@ -2338,4 +2362,270 @@ body:has(#paint[open]:not([inert])) :is(#colors, #labels, .panel) {
 .folded .panel > .rail {
   opacity: 0;
   pointer-events: none;
+}
+
+#surfaces {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
+  margin: 18px 0;
+}
+#surfaces button {
+  grid-column: span 2;
+  background: var(--control);
+  min-height: 46px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+#surfaces button:nth-child(n + 4) {
+  grid-column: span 3;
+}
+#surfaces button:hover {
+  background: var(--hover);
+}
+#surfaces [aria-pressed='true'] {
+  background: #203f4c;
+  color: #b9eff5;
+  border-color: #87c9d7;
+}
+#terrain .segments button,
+#labels .segments button {
+  min-height: 40px;
+}
+#terrain p,
+#pathStyle p,
+#mixNote {
+  font-size: 13px;
+}
+.drawer > nav.segments {
+  flex: none;
+  margin: 12px 22px 0;
+}
+.drawer > nav + .body {
+  mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 8px), transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drawer > nav + .body > div:not(.row) {
+    animation: enter 0.25s var(--ease);
+  }
+}
+#limits {
+  margin-top: 10px;
+}
+#limits .row {
+  min-height: 46px;
+}
+#limits i {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+#limits input,
+#limits output {
+  margin-left: auto;
+  text-align: right;
+  width: 100px;
+  padding: 7px 12px;
+}
+#limits input,
+#solarInputs input {
+  background: #0a131c;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  min-height: 40px;
+}
+#solarInputs {
+  display: flex;
+  gap: 10px;
+  margin: 16px 0;
+}
+#solarInputs label {
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+#solarInputs label:first-child {
+  flex: 1.45;
+}
+#solarInputs input {
+  display: block;
+  margin-top: 6px;
+  padding: 5px;
+  color: white;
+  width: 100%;
+  min-width: 0;
+}
+#compass {
+  width: min(176px, 22dvh);
+  aspect-ratio: 1;
+  margin: 22px auto;
+  position: relative;
+  background:
+    radial-gradient(circle, #233a4a 0%, #0e1b26 60%, transparent 61%),
+    repeating-conic-gradient(#ffffff55 0 1deg, transparent 1deg 10deg);
+  border: 1px solid #ffffff40;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#compass span {
+  position: absolute;
+  font: 12px monospace;
+  color: var(--muted);
+  transform: translate(-50%, -50%);
+}
+#compass span:nth-child(1) {
+  left: 50%;
+  top: 18%;
+}
+#compass span:nth-child(2) {
+  left: 82%;
+  top: 50%;
+}
+#compass span:nth-child(3) {
+  left: 50%;
+  top: 82%;
+}
+#compass span:nth-child(4) {
+  left: 18%;
+  top: 50%;
+}
+#compass i {
+  position: absolute;
+  bottom: 50%;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 47%;
+  background: linear-gradient(#ffdb89, #ffdb8933);
+  transform-origin: center bottom;
+  transform: rotate(var(--angle));
+}
+#compass i:before,
+#compass i:after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffda89;
+  box-shadow: 0 0 20px #ffbf57;
+}
+#compass i:after {
+  top: 100%;
+  width: 6px;
+  height: 6px;
+  background: white;
+}
+#bearing {
+  font-family: monospace;
+  color: #ffda89;
+}
+.layerRow {
+  display: grid;
+  grid-template-columns: 1fr 58px 58px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.layerRow:first-child {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  min-height: 36px;
+}
+.layerRow span:first-child {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.layerRow svg {
+  width: 16px;
+  color: var(--muted);
+}
+.layerRow .toggle {
+  justify-content: center;
+  border: 0;
+}
+.layerRow .toggle input {
+  margin: 0;
+}
+#targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0;
+}
+#targets button,
+#inheritStroke {
+  min-height: 40px;
+  padding: 7px 10px;
+  color: var(--muted);
+  font-size: 13px;
+  border: 1px solid var(--line);
+}
+#targets [aria-pressed='true'] {
+  background: #203f4c;
+  color: #b9eff5;
+  border-color: #87c9d7;
+}
+#inheritStroke {
+  margin-top: 18px;
+  width: 100%;
+}
+@media (max-width: 760px) {
+  #terrain input:not([type='range']),
+  #mixName {
+    font-size: 16px;
+  }
+  #terrain .segments button,
+  #labels .segments button {
+    min-height: 44px;
+  }
+  #terrain .segments {
+    margin-top: 10px;
+  }
+  #sunDial {
+    display: grid;
+    grid-template-columns: 40% 1fr;
+    align-items: center;
+    gap: 18px;
+    margin-top: 16px;
+    font-size: 13px;
+  }
+  #sunDial .row {
+    flex-wrap: wrap;
+  }
+  #compass {
+    width: 100%;
+    margin: 4px auto;
+  }
+  #solarInputs:not([hidden]) + #sunDial #compass {
+    display: none;
+  }
+  #solarInputs:not([hidden]) + #sunDial {
+    display: block;
+  }
+  #solarInputs:not([hidden]) + #sunDial input {
+    display: none;
+  }
+  #camera .slider,
+  #pathStyle .slider {
+    margin-top: 10px;
+  }
+  #camera p {
+    margin-top: 8px;
+  }
+  #terrain,
+  #labels {
+    max-height: min(81dvh, 680px);
+  }
+  .drawer > nav + .body {
+    padding-bottom: 24px;
+  }
 }

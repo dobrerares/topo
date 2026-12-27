@@ -13,16 +13,30 @@ const channels = ['mid', 'bands', 'opacity', 'grain'];
 const controls = ['density', 'weight', 'shade', 'typeSize', 'frequency'];
 const fades = ['quiet', 'edgeFade', 'edgeReach'];
 const values = (ids) => ids.map((id) => +$(id).value);
-const mix = () => ({ palette, colors: [...colors], style, tones: values(channels) });
+const mix = () => ({ palette, colors: [...colors], snow, limits: [...limits] });
 const snapshot = () => ({
   ...mix(),
+  style,
+  tones: values(channels),
+  scene: {
+    settings: values(terrainInputs),
+    texture,
+    azimuth,
+    byTime,
+    date: $('sunDate').value,
+    time: $('sunTime').value,
+    sun: $('sunOn').checked,
+    relief: $('reliefOn').checked,
+  },
   region,
   cx,
   cy,
   zoom,
   terrain: values(controls),
   fades: values(fades),
-  layers: [...enabled],
+  layers: [...named],
+  shapes: [...shapes],
+  strokes: { ...strokes },
   font: labelFont,
   ink: $('textColor').value,
   format: +$('resolution').value,
@@ -48,33 +62,70 @@ function validMix(m) {
     Array.isArray(m.colors) &&
     m.colors.length === 4 &&
     m.colors.every(isHex) &&
-    ['flat', 'gradient', 'bands'].includes(m.style) &&
-    validValues(m.tones, channels)
+    (m.snow === undefined || isHex(m.snow)) &&
+    (m.limits === undefined ||
+      (Array.isArray(m.limits) &&
+        m.limits.length === 3 &&
+        m.limits.every((h, i) => Number.isInteger(h) && h >= 0 && h <= 9000 && (!i || h > m.limits[i - 1]))))
   );
 }
+function validScene(s) {
+  return (
+    s &&
+    validValues(s.settings, terrainInputs) &&
+    ['pulp', 'linen', 'smooth'].includes(s.texture) &&
+    Number.isInteger(s.azimuth) &&
+    s.azimuth >= 0 &&
+    s.azimuth < 360 &&
+    [s.byTime, s.sun, s.relief].every((v) => typeof v === 'boolean') &&
+    typeof s.date === 'string' &&
+    /^\d{4}-\d\d-\d\d$/.test(s.date) &&
+    +s.date.slice(0, 4) > 0 &&
+    new Date(s.date).toISOString().startsWith(s.date) &&
+    typeof s.time === 'string' &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(s.time)
+  );
+}
+const validLayers = (list) =>
+  Array.isArray(list) && list.every((k) => typeof k === 'string' && Object.hasOwn(groups, k));
 function setValues(ids, list) {
   ids.forEach((id, i) => {
     $(id).value = list[i];
-    $(id).oninput();
+    slider($(id));
   });
 }
 function applyMix(m) {
   transitionMap();
   palette = m.palette;
   colors = [...m.colors];
-  style = m.style;
-  setValues(channels, m.tones);
+  snow = m.snow ?? defaultSnow;
+  if (m.limits) limits = [...m.limits];
   editColors();
   swatches();
   update();
 }
 function applyDesign(s) {
+  style = s.style;
+  const scene = s.scene;
+  limits = [...defaultLimits];
+  azimuth = scene?.azimuth ?? 305;
+  byTime = scene?.byTime ?? false;
+  texture = scene?.texture ?? 'pulp';
+  $('sunDate').value = scene?.date ?? today;
+  $('sunTime').value = scene?.time ?? '07:00';
+  $('sunOn').checked = !!scene?.sun;
+  $('reliefOn').checked = !!scene?.relief;
+  setValues(terrainInputs, scene?.settings ?? terrainInputs.map((id) => $(id).defaultValue));
+  setValues(channels, s.tones);
   applyMix(s);
   setValues(controls, s.terrain);
   setValues(fades, s.fades ?? fades.map((id) => $(id).defaultValue));
-  enabled.clear();
-  for (const key of s.layers) enabled.add(key);
-  for (const key of Object.keys(groups)) $('show-' + key).checked = enabled.has(key);
+  $('edgeReach').disabled = +$('edgeFade').value === 0;
+  shapes.clear();
+  named.clear();
+  for (const key of s.layers) named.add(key);
+  for (const key of s.shapes ?? s.layers) shapes.add(key);
+  strokes = s.strokes ? { ...s.strokes } : { shared: { ...sharedStroke, color: s.ink } };
   selectFont(s.font ?? 'sans');
   $('textColor').value = s.ink;
   colorButton($('textColor'), 'Label color');
@@ -87,13 +138,14 @@ function applyDesign(s) {
   update();
 }
 function historyButtons() {
-  $('backStep').disabled = cursor < 1;
-  $('nextStep').disabled = cursor >= timeline.length - 1;
+  $('backStep').disabled = routeVisible() || cursor < 1;
+  $('nextStep').disabled = routeVisible() || cursor >= timeline.length - 1;
 }
 // A drag is one edit. A custom area replaces the previous custom terrain in the atlas.
 let lastArea;
 function recordDesign() {
-  if (!ready || paint.open || document.querySelector('canvas.dragging,input[type=range]:active')) return;
+  if (!ready || routeVisible() || paint.open || document.querySelector('.dragging,input[type=range]:active'))
+    return;
   if (lastArea !== atlas[presetCount]) {
     lastArea = atlas[presetCount];
     timeline.length = 0;
@@ -106,16 +158,16 @@ function recordDesign() {
   if (timeline.length > 50) timeline.shift();
   cursor = timeline.length - 1;
   historyButtons();
-  if (lab.open) previewLab(true);
+  if (lab.open) previewLab();
 }
 for (const event of ['change', 'pointerup', 'lostpointercapture', 'close'])
   document.addEventListener(event, () => requestAnimationFrame(recordDesign), true);
 function stepDesign(offset) {
-  if (!timeline[cursor + offset]) return;
+  if (routeVisible() || !timeline[cursor + offset]) return;
   cursor += offset;
   applyDesign(timeline[cursor]);
   historyButtons();
-  previewLab(true);
+  previewLab();
 }
 $('backStep').onclick = () => stepDesign(-1);
 $('nextStep').onclick = () => stepDesign(1);
@@ -152,7 +204,7 @@ function listMixes(note = '') {
     use.onclick = () => {
       applyMix(favorite);
       $('mixNote').textContent = 'Applied ' + favorite.name + '.';
-      $('labBody').scrollTop = 0;
+      $('colors').querySelector('.body').scrollTop = 0;
     };
     remove.className = 'square';
     remove.innerHTML = icon('x');
@@ -203,7 +255,7 @@ $('generate').onclick = () => {
     return ctx.fillStyle;
   });
   applyMix({ ...mix(), colors: stops });
-  $('mixNote').textContent = 'New palette applied. Undo to go back.';
+  $('mixNote').textContent = 'New palette applied.';
 };
 listMixes();
 
@@ -211,10 +263,13 @@ listMixes();
 function readRecipe(value) {
   try {
     const token = value.split('#topo=')[1];
-    if (!token || token.length > 2000) return false;
+    if (!token || token.length > 4096) return false;
     const s = JSON.parse(atob(token));
     if (
       !validMix(s) ||
+      !['flat', 'bands', 'gradient', 'paper', 'altitude'].includes(s.style) ||
+      !validValues(s.tones, channels) ||
+      (s.scene !== undefined && !validScene(s.scene)) ||
       !Number.isInteger(s.region) ||
       s.region < 0 ||
       s.region >= presetCount ||
@@ -222,8 +277,17 @@ function readRecipe(value) {
       (s.fades !== undefined && !validValues(s.fades, fades)) ||
       (s.font !== undefined && (typeof s.font !== 'string' || !Object.hasOwn(labelFonts, s.font))) ||
       !isHex(s.ink) ||
-      !Array.isArray(s.layers) ||
-      !s.layers.every((k) => typeof k === 'string' && Object.hasOwn(groups, k)) ||
+      !validLayers(s.layers) ||
+      (s.shapes !== undefined && !validLayers(s.shapes)) ||
+      (s.strokes !== undefined &&
+        (!s.strokes?.shared ||
+          !Object.entries(s.strokes).every(
+            ([key, stroke]) =>
+              (key === 'shared' || Object.hasOwn(groups, key)) &&
+              isHex(stroke.color) &&
+              ['solid', 'dot', 'dash'].includes(stroke.pattern) &&
+              validValues(stroke.settings, strokeInputs),
+          ))) ||
       ![s.zoom, s.cx, s.cy].every(Number.isFinite) ||
       s.zoom < 1 ||
       s.zoom > 5 ||
@@ -242,14 +306,15 @@ function readRecipe(value) {
 }
 $('shareDesign').onclick = () => {
   const direct = window === window.top && /^https?:$/.test(location.protocol);
-  $('shareNote').textContent =
-    region === presetCount
+  $('shareNote').textContent = routeVisible()
+    ? 'Hide or remove the GPX route before sharing. Your track stays private.'
+    : region === presetCount
       ? 'Sharing is limited to preset regions. Your custom location stays private.'
       : direct
         ? 'This link recreates your wallpaper in Topo Lab. Favorites stay private.'
         : 'Paste this code into Share in another copy of Topo Lab to recreate your wallpaper.';
   $('recipe').value =
-    region === presetCount
+    routeVisible() || region === presetCount
       ? ''
       : (direct ? location.origin + location.pathname : '') + '#topo=' + btoa(JSON.stringify(snapshot()));
   $('copyDesign').disabled = !$('recipe').value;
@@ -346,22 +411,11 @@ function deviceArt(canvas, kind, width, height) {
   draw(canvas, width, height, grid, false, $('caption').checked);
   drawFades(canvas, kind === 'phone');
 }
-function previewLab(animate = false) {
+function previewLab() {
   if (!lab.open) return;
   const r = atlas[region];
   if ($('labPlace').textContent !== r.name) $('posterName').value = r.name;
   $('labPlace').textContent = r.name;
-  $('stageCaption').textContent = r.name + ' · ' + style;
-  $('stageCaption').hidden = tab !== 'mixes';
-  if (animate && motionOK.matches && tab === 'mixes') {
-    const old = document.createElement('canvas');
-    old.width = study.width;
-    old.height = study.height;
-    old.getContext('2d').drawImage(study, 0, 0);
-    old.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    study.after(old);
-    old.animate({ opacity: [1, 0] }, { duration: 360, easing: 'ease' }).onfinish = () => old.remove();
-  }
   const phone = tab === 'devices' && device === 'phone';
   $('artboard').hidden = phone;
   $('expandPhone').hidden = !phone;
@@ -376,27 +430,10 @@ function previewLab(animate = false) {
     layer.height = Math.round((layer.width * height) / width);
     $('expandPhone').style.setProperty('--glow', colors[1]);
     draw(phoneArt, width, height, grid, false, $('caption').checked);
-  } else if (tab === 'devices') draw(study, 1536, 864, grid, false, $('caption').checked);
-  else {
-    const scale = Math.min(2, devicePixelRatio);
-    draw(study, Math.round(study.clientWidth * scale), Math.round(study.clientHeight * scale));
-  }
+  } else draw(study, 1536, 864, grid, false, $('caption').checked);
   if (tab === 'devices') previewFades();
-  colors.forEach((hex, i) => {
-    const chip = $('chips').children[i] || $('chips').appendChild(document.createElement('span'));
-    chip.textContent = hex.toUpperCase();
-    chip.style.backgroundColor = hex;
-    const [r, g, b] = hex
-      .slice(1)
-      .match(/../g)
-      .map((v) => parseInt(v, 16));
-    chip.style.color = r * 0.299 + g * 0.587 + b * 0.114 > 145 ? '#07121d' : 'white';
-  });
 }
 function showTab(key) {
-  $('artboard')
-    .querySelectorAll('canvas:not([id])')
-    .forEach((c) => c.remove());
   tab = stage.dataset.view = key;
   for (const b of lab.querySelectorAll('[data-lab]')) {
     const selected = b.dataset.lab === key;
@@ -423,6 +460,7 @@ $('phoneModel').onchange = () => {
   $('resolution').value = $('phoneModel').value;
   format();
   $('exportNote').textContent = '';
+  if (routeVisible()) previewLab();
   recordDesign();
 };
 const deviceButtons = lab.querySelectorAll('[data-device]');
@@ -474,7 +512,6 @@ $('expandPhone').onclick = () => {
 for (const id of fades) {
   $(id).oninput = () => {
     slider($(id));
-    $(id + 'Val').value += '%';
     $('edgeReach').disabled = +$('edgeFade').value === 0;
     $('exportNote').textContent = '';
     if (lab.open && tab === 'devices') previewFades();
@@ -518,13 +555,12 @@ for (const b of lab.querySelectorAll('[data-export]'))
   };
 $('openLab').onclick = () => {
   recordDesign();
+  historyButtons();
   lab.showModal();
   showTab(tab);
 };
-new ResizeObserver(() => {
-  if (tab === 'mixes') previewLab();
-}).observe(stage);
 init().then(() => {
+  initRoutes();
   ready = true;
   $('openLab').disabled = false;
   if (location.hash) readRecipe(location.hash);

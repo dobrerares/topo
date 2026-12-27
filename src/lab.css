@@ -149,50 +149,31 @@
   position: absolute;
   inset: 0;
 }
-#stageCaption {
-  position: absolute;
-  bottom: 16px;
-  left: 16px;
-  max-width: calc(100% - 32px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  pointer-events: none;
-  padding: 7px 13px;
-  border-radius: 24px;
-  color: white;
-  background: #06121abb;
-  font-size: 13px;
+#paletteActions {
+  margin: 10px 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
 }
 #generate {
   color: #a7e7ee;
   padding: 0 9px;
   min-height: 44px;
 }
-#chips,
 .mini {
   display: flex;
   overflow: hidden;
   border-radius: 11px;
   border: 1px solid var(--line);
 }
-#chips {
-  margin: 9px 0 16px;
-}
-#chips span {
-  flex: 1;
-  padding: 31px 0 10px;
-  text-align: center;
-  font: 11px monospace;
-}
 #favoriteForm {
   display: flex;
   gap: 10px;
-  margin: 0 0 24px;
+  margin: 12px 0;
 }
 #favoriteForm button svg {
   width: 16px;
 }
+#mixName,
 #lab input:not([type]),
 #sharing input {
   width: 100%;
@@ -535,11 +516,6 @@ body:has(#options[open]) #phoneModel span:last-child svg {
   #favorites .row {
     animation: enter 0.28s var(--ease);
   }
-  #chips span {
-    transition:
-      background-color 0.32s,
-      color 0.32s;
-  }
 }
 @media (max-width: 760px) {
   #lab {
@@ -601,10 +577,6 @@ body:has(#options[open]) #phoneModel span:last-child svg {
   #sharing input {
     font-size: 16px;
   }
-  #chips span {
-    font-size: 10px;
-    padding-top: 22px;
-  }
   #labBody:has([data-view='devices']) {
     --preview-height: clamp(204px, 94dvh - 404px, 350px);
     scroll-padding-top: calc(var(--preview-height) + 14px);
@@ -650,9 +622,6 @@ body:has(#options[open]) #phoneModel span:last-child svg {
 @media (max-width: 760px) and (max-height: 710px) {
   #labControls nav {
     margin-bottom: 5px;
-  }
-  #chips {
-    margin-block: 2px 10px;
   }
   #favoriteForm {
     margin-bottom: 10px;

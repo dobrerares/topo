@@ -1,5 +1,9 @@
 const $ = (id) => document.getElementById(id);
 const icons = {
+  layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+  track:
+    'M5 15a3 3 0 1 1 0 6 3 3 0 1 1 0-6ZM19 3a3 3 0 1 1 0 6 3 3 0 1 1 0-6ZM8 18h10a3 3 0 0 0 0-6H6a3 3 0 0 1 0-6h10',
   down: 'M6 9l6 6 6-6',
   minus: 'M5 12h14',
   plus: 'M5 12h14M12 5v14',
@@ -125,7 +129,7 @@ try {
 function cubic(a, b, c, d, t) {
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
-function draw(canvas, w, h, field = grid, thumb = false, caption = false) {
+function draw(canvas, w, h, field = grid, thumb = false, caption = false, texture = false) {
   if (!field) return;
   const ctx = canvas.getContext('2d', { alpha: false });
   if (canvas.width !== w || canvas.height !== h) {
@@ -134,22 +138,64 @@ function draw(canvas, w, h, field = grid, thumb = false, caption = false) {
   }
   const n = Math.sqrt(field.length),
     long = Math.max(w, h),
-    step = (n - 5) / (long * (thumb ? 1.2 : zoom)),
-    x0 = 2 + (thumb ? 0.5 : cx) * (n - 5) - (w * step) / 2,
-    y0 = 2 + (thumb ? 0.5 : cy) * (n - 5) - (h * step) / 2;
+    step = (n - 5) / (long * (thumb ? 1.2 : texture ? 1 : zoom)),
+    x0 = texture ? 2 : 2 + (thumb ? 0.5 : cx) * (n - 5) - (w * step) / 2,
+    y0 = texture ? 2 : 2 + (thumb ? 0.5 : cy) * (n - 5) - (h * step) / 2;
+  if (!thumb && !texture && $('reliefOn').checked) {
+    drawRelief(ctx, field, long);
+    drawRouteStats(ctx, w, h, caption);
+  } else {
+    if (!thumb && style === 'paper') drawPaper(ctx, w, h, x0, y0, step);
+    else drawSurface(ctx, w, h, field, thumb, x0, y0, step);
+    if (thumb) return;
+    if ($('sunOn').checked) lightSurface(ctx, w, h, x0, y0, step);
+    drawLabels(ctx, w, h, x0, y0, step, caption);
+    drawRoute(ctx, w, h, x0, y0, step, caption, texture);
+  }
+  if (!texture) drawCredit(ctx, w, h);
+  if (caption) {
+    const unit = Math.min(w, h),
+      m = unit * 0.065;
+    ctx.save();
+    ctx.fillStyle = 'white';
+    ctx.shadowColor = '#0009';
+    ctx.shadowBlur = unit * 0.015;
+    ctx.font = `${unit * 0.1}px Instrument,serif`;
+    ctx.fillText(atlas[region].name, m, h - m - unit * 0.043, w - 2 * m);
+    ctx.font = `${unit * 0.021}px monospace`;
+    ctx.fillText($('coords').textContent, m, h - m, w - 2 * m);
+    ctx.restore();
+  }
+}
+function drawSurface(ctx, w, h, field, thumb, x0, y0, step) {
+  const n = Math.sqrt(field.length),
+    long = Math.max(w, h),
+    canvas = ctx.canvas;
+  const heights = !thumb && style === 'altitude' ? normalizedLimits() : null;
   const [table, ink] = ramp(thumb ? palettes[0].slice(1) : colors, thumb ? 0.63 : $('mid').value / 100);
+  if (heights) {
+    altitudeColors().forEach((hex, i) =>
+      table.set(
+        hex
+          .slice(1)
+          .match(/../g)
+          .map((v) => parseInt(v, 16)),
+        i * 3,
+      ),
+    );
+  }
   const smooth = thumb || style === 'gradient',
     flat = !thumb && style === 'flat',
     bands = +$('bands').value - 1,
     opacity = thumb ? 1 : $('opacity').value / 100;
   const density = thumb ? 27 : +$('density').value,
     weight = thumb ? 0.65 : +$('weight').value,
-    shade = thumb ? 0.75 : smooth ? $('shade').value / 100 : 0;
+    shade = thumb ? 0.75 : smooth && !$('sunOn').checked ? $('shade').value / 100 : 0;
   const width = weight * (thumb ? 1 : long / 1360),
     grain = smooth ? (thumb ? 25 : +$('grain').value) * 1.4e-10 : 0;
   const out = ctx.createImageData(w, h),
     p = out.data;
-  if (wasm && n === 320 && w <= 5120 && long >= 320) {
+  if (!heights && wasm && n === 320 && w <= 5120 && long >= 320) {
     const { memory, render } = wasm;
     const cache = canvas === $('map') ? +wasm.__heap_base : 0;
     const mode = smooth ? -1 : flat ? 0 : bands,
@@ -207,7 +253,11 @@ function draw(canvas, w, h, field = grid, thumb = false, caption = false) {
               : 0;
           const light = (shade * (dx + dy * 0.8)) / Math.sqrt(0.000055 * step * step + slope * slope);
           const tint = clamp((v - 0.14) * 1.16 + 0.045 * light);
-          const idx = flat ? 0 : 3 * Math.round(1023 * (smooth ? tint : Math.round(tint * bands) / bands));
+          const idx = heights
+            ? 3 * ((v >= heights[0]) + (v >= heights[1]) + (v >= heights[2]))
+            : flat
+              ? 0
+              : 3 * Math.round(1023 * (smooth ? tint : Math.round(tint * bands) / bands));
           const lum = 1 + 0.48 * light + 0.07 * shade * Math.min(weight, 1) * (elevation - level);
           seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
           for (let c = 0; c < 3; c++)
@@ -218,21 +268,6 @@ function draw(canvas, w, h, field = grid, thumb = false, caption = false) {
     }
   }
   ctx.putImageData(out, 0, 0);
-  if (!thumb) drawLabels(ctx, w, h, x0, y0, step, caption);
-  if (caption) {
-    const unit = Math.min(w, h),
-      m = unit * 0.065,
-      r = atlas[region];
-    ctx.save();
-    ctx.fillStyle = 'white';
-    ctx.shadowColor = '#0009';
-    ctx.shadowBlur = unit * 0.015;
-    ctx.font = `${unit * 0.1}px Instrument,serif`;
-    ctx.fillText(r.name, m, h - m - unit * 0.043, w - 2 * m);
-    ctx.font = `${unit * 0.021}px monospace`;
-    ctx.fillText($('coords').textContent, m, h - m, w - 2 * m);
-    ctx.restore();
-  }
 }
 let pending = false,
   settle,
@@ -296,7 +331,9 @@ function redraw(fast = false) {
   );
   if (preview) drawFades(c, !!formats[+$('resolution').value][3]);
 }
-function update(fast = false) {
+let reliefTexture;
+function update(fast = false, cameraOnly = false) {
+  if (!cameraOnly) reliefTexture = null;
   clearTimeout(settle);
   interactive = fast === true;
   if (!pending) {
@@ -312,7 +349,7 @@ function framing(z, x, y) {
   $('zoom').value = Math.round(zoom * 100) + '%';
   $('minus').disabled = zoom <= 1;
   $('plus').disabled = zoom >= 5;
-  update(true);
+  update(true, true);
 }
 function zoomBy(f) {
   framing(zoom * f, cx, cy);
@@ -358,6 +395,10 @@ for (const c of [$('map'), $('frame')]) {
         );
       return;
     }
+    if ($('reliefOn').checked && !e.shiftKey) {
+      orbit(e.clientX - old.clientX, e.clientY - old.clientY);
+      return;
+    }
     const s = zoom * Math.max(c.clientWidth, c.clientHeight);
     framing(zoom, cx - (e.clientX - old.clientX) / s, cy - (e.clientY - old.clientY) / s);
   };
@@ -385,23 +426,22 @@ for (const c of [$('map'), $('frame')]) {
 function slider(el) {
   const v = +el.value;
   el.style.setProperty('--p', ((v - el.min) / (el.max - el.min)) * 100 + '%');
-  $(el.id + 'Val').value = el.id === 'weight' ? v.toFixed(1) + ' px' : v + (el.id === 'shade' ? '%' : '');
-}
-const sliders = document.querySelectorAll('.panel input[type=range]');
-sliders.forEach((el) => {
-  slider(el);
-  el.oninput = () => {
-    slider(el);
-    update(true);
+  const unit = {
+    weight: ' px',
+    routeWidth: ' px',
+    pathWidth: ' px',
+    halo: ' px',
+    depth: ' px',
+    exaggeration: '×',
+    tilt: '°',
+    rotation: '°',
+    perspective: '°',
+    sunHeight: '°',
+    bands: '',
+    density: '',
   };
-});
-$('reset').onclick = () => {
-  sliders.forEach((s) => {
-    s.value = s.defaultValue;
-    slider(s);
-  });
-  resetView();
-};
+  $(el.id + 'Val').value = (el.id === 'weight' ? v.toFixed(1) : v) + (unit[el.id] ?? '%');
+}
 function swatches() {
   [...$('palettes').children].forEach((el, i) => {
     const active = i === palette,
@@ -414,6 +454,7 @@ function setPalette(i) {
   transitionMap();
   palette = i;
   colors = palettes[i].slice(1);
+  snow = defaultSnow;
   swatches();
   update();
 }
@@ -429,59 +470,48 @@ swatches();
 function editColors() {
   $('stops').replaceChildren();
   const flat = style === 'flat';
-  $('vector').hidden = style === 'gradient';
-  $('mid').closest('label').hidden = flat;
-  $('bands').closest('label').hidden = style !== 'bands';
-  $('shade').closest('label').hidden = style !== 'gradient';
-  $('grain').closest('label').hidden = style !== 'gradient';
-  $('reverse').lastChild.textContent = flat ? 'Swap colors' : 'Reverse elevations';
-  document
-    .querySelectorAll('[data-style]')
-    .forEach((b) => b.setAttribute('aria-pressed', b.dataset.style === style));
-  [flat ? 'Background' : 'Valleys', 'Slopes', 'Peaks', 'Contour lines'].forEach((label, i) => {
+  const labels =
+    style === 'altitude'
+      ? [`Below ${limits[0]} m`, ...limits.map((v) => `From ${v} m`), 'Contour lines']
+      : [flat ? 'Background' : 'Valleys', 'Slopes', 'Peaks', 'Contour lines'];
+  labels.forEach((label, i) => {
     if (flat && (i === 1 || i === 2)) return;
+    if (style === 'paper' && i === 3) return;
+    const index = style === 'altitude' ? [0, 1, 2, 4, 3][i] : i;
     const box = document.createElement('button');
     box.className = 'colorline';
-    box.value = colors[i];
-    colorButton(box, label, i);
+    box.value = index === 4 ? snow : colors[index];
+    colorButton(box, label, index);
     $('stops').append(box);
   });
 }
-const ranges = document.querySelectorAll('dialog .slider input[type=range]');
+const ranges = document.querySelectorAll(
+  '#labels .slider input[type=range], #routes .slider input[type=range]',
+);
 for (const el of ranges) {
   el.oninput = () => {
     slider(el);
-    if (el.id !== 'bands') $(el.id + 'Val').value += '%';
+    if (el.closest('#pathStyle')) saveStroke();
     update();
   };
-  el.oninput();
+  slider(el);
 }
-document.querySelectorAll('[data-style]').forEach(
-  (b) =>
-    (b.onclick = () => {
-      if (style === b.dataset.style) return;
-      transitionMap();
-      style = b.dataset.style;
-      editColors();
-      update();
-    }),
-);
 $('edit').onclick = () => {
   editColors();
   $('colors').showModal();
+  $('colors').querySelector('.body').scrollTop = 0;
 };
 $('restore').onclick = () => {
   setPalette(palette);
-  for (const s of $('colors').querySelectorAll('input[type=range]')) {
-    s.value = s.defaultValue;
-    s.oninput();
-  }
   editColors();
 };
 $('reverse').onclick = () => {
   transitionMap();
-  const last = style === 'flat' ? 3 : 2;
-  [colors[0], colors[last]] = [colors[last], colors[0]];
+  if (style === 'altitude') [colors[0], colors[1], colors[2], snow] = altitudeColors().reverse();
+  else {
+    const last = style === 'flat' ? 3 : 2;
+    [colors[0], colors[last]] = [colors[last], colors[0]];
+  }
   swatches();
   editColors();
   update();
@@ -505,6 +535,8 @@ function choose(i) {
   });
   resetView();
   syncLabels();
+  syncTerrain();
+  syncRoute();
 }
 const fold = (s) =>
   s
@@ -651,7 +683,12 @@ function setupMap() {
       const taken = [];
       for (const preset of atlas.slice(0, presetCount))
         for (const [kind, name, lat, lon] of preset.labels) {
-          if (!['town', 'peak'].includes(kind) || name.length > 20 || !map.getBounds().contains([lat, lon]))
+          if (
+            !['town', 'peak'].includes(kind) ||
+            Array.isArray(lat) ||
+            name.length > 20 ||
+            !map.getBounds().contains([lat, lon])
+          )
             continue;
           const pixel = map.latLngToContainerPoint([lat, lon]);
           const bounds = map.getSize();
@@ -808,10 +845,13 @@ $('gps').onclick = () => {
 const searches = new Map(),
   results = $('results');
 let cityIndex, suggestionTimer;
-async function loadCities() {
-  const bytes = Uint8Array.from(atob('__cities__'), (c) => c.charCodeAt(0));
+async function unpack(encoded) {
+  const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const rows = await new Response(stream).json();
+  return new Response(stream).json();
+}
+async function loadCities() {
+  const rows = await unpack('__cities__');
   for (const row of rows) row[4] = fold(row[0]) + '|' + fold(row[4]);
   return rows;
 }
@@ -1046,6 +1086,8 @@ async function terrain(r, signal) {
     hi = Math.max(hi, h);
   }
   if (hi - lo < 0.5) throw Error('No land relief here. Try a wider area or move inland.');
+  r.min = lo;
+  r.max = hi;
   for (let i = 0; i < samples.length; i++) samples[i] = (samples[i] - lo) / (hi - lo);
   return smoothTerrain(samples, 320);
 }
@@ -1092,8 +1134,71 @@ const groups = {
   road: 'Roads',
   trail: 'Trails & huts',
   ski: 'Ski runs',
+  boundary: 'Boundaries',
 };
 const enabled = new Set();
+const shapes = new Set(),
+  named = new Set();
+const strokeInputs = ['pathWidth', 'halo', 'markerSize', 'pathAlpha'];
+const sharedStroke = {
+  color: $('pathColor').value,
+  pattern: 'solid',
+  settings: strokeInputs.map((id) => +$(id).value),
+};
+let strokes = { shared: sharedStroke },
+  targetLayer = 'shared',
+  presetPaths;
+function saveStroke() {
+  const style = {
+    color: $('pathColor').value,
+    pattern: document.querySelector('[data-dash][aria-pressed=true]').dataset.dash,
+    settings: values(strokeInputs),
+  };
+  if (targetLayer !== 'shared' && JSON.stringify(style) === JSON.stringify(strokes.shared))
+    delete strokes[targetLayer];
+  else strokes[targetLayer] = style;
+  $('inheritStroke').hidden = targetLayer === 'shared' || !strokes[targetLayer];
+}
+function chooseStroke(key) {
+  targetLayer = key;
+  const stroke = strokes[key] ?? strokes.shared;
+  for (const b of $('targets').children) b.setAttribute('aria-pressed', b.value === key);
+  $('pathColor').value = stroke.color;
+  colorButton($('pathColor'), 'Shape color');
+  selectDash(stroke.pattern);
+  setValues(strokeInputs, stroke.settings);
+  $('pathWidth').closest('label').hidden = document.querySelector('[data-dash]').parentElement.hidden =
+    key === 'peak';
+  $('markerSize').closest('label').hidden = ['road', 'ski', 'boundary'].includes(key);
+  $('inheritStroke').hidden = key === 'shared' || !strokes[key];
+  $('pathHint').hidden = key !== 'shared';
+  $('pathHint').textContent = shapes.size
+    ? 'Shared style applies unless a layer has its own style.'
+    : 'Turn on shapes in Layers to see this style on the map.';
+}
+$('inheritStroke').onclick = () => {
+  delete strokes[targetLayer];
+  chooseStroke(targetLayer);
+  update();
+};
+function selectDash(value) {
+  for (const b of document.querySelectorAll('[data-dash]'))
+    b.setAttribute('aria-pressed', b.dataset.dash === value);
+}
+for (const b of document.querySelectorAll('[data-dash]'))
+  b.onclick = () => {
+    selectDash(b.dataset.dash);
+    saveStroke();
+    update();
+  };
+for (const b of document.querySelectorAll('[data-layer-tab]'))
+  b.onclick = () => {
+    for (const tab of document.querySelectorAll('[data-layer-tab]')) {
+      tab.setAttribute('aria-pressed', b === tab);
+      $(tab.dataset.layerTab).hidden = b !== tab;
+    }
+    $('labels').querySelector('.body').scrollTop = 0;
+  };
 const labelFonts = { sans: 'DM, sans-serif', serif: 'Instrument, serif', mono: 'monospace' };
 let labelFont = 'sans';
 function selectFont(font) {
@@ -1104,46 +1209,66 @@ function selectFont(font) {
 }
 for (const button of $('labelFonts').children) button.onclick = () => selectFont(button.dataset.font);
 Object.assign(icons, {
+  boundary: 'M3 5h5m4 0h5m4 0v5m0 4v5h-5m-4 0H7m-4 0v-5m0-4V5',
   water: 'M2 8q3 3 6 0t6 0t7 0M2 13q3 3 6 0t6 0t7 0M2 18q3 3 6 0t6 0t7 0',
   landmark: 'M3 9h18L12 3ZM6 12v6m6-6v6m6-6v6M3 21h18',
   road: 'M4 21 8 3m8 0 4 18M12 3v4m0 4v3m0 4v3',
   trail: 'M4 21l9-18 8 18M8 13l6 1-4 7',
 });
 for (const [key, name] of Object.entries(groups)) {
-  const label = document.createElement('label');
-  label.className = 'toggle';
-  label.innerHTML = icon(key) + name + `<input type="checkbox" id="show-${key}" role="switch">`;
-  label.lastChild.onchange = (e) => {
-    if (e.target.checked) enabled.add(key);
-    else enabled.delete(key);
-    syncLabels();
-  };
-  $('categories').append(label);
+  const row = document.createElement('div');
+  row.className = 'layerRow';
+  row.innerHTML = `<span>${icon(key)}${name}</span>`;
+  for (const [kind, selection] of [
+    ['shapes', shapes],
+    ['names', named],
+  ]) {
+    const label = document.createElement('label');
+    label.className = 'toggle';
+    label.innerHTML = `<input type="checkbox" id="${kind}-${key}" role="switch" aria-label="${name} ${kind}">`;
+    label.firstChild.onchange = (e) => {
+      if (e.target.checked) selection.add(key);
+      else selection.delete(key);
+      syncLabels();
+    };
+    row.append(label);
+  }
+  $('categories').append(row);
 }
 $('labelsButton').onclick = () => {
+  document.querySelector('[data-layer-tab=categories]').click();
   $('labels').showModal();
+  $('labels').querySelector('.body').scrollTop = 0;
   syncLabels();
 };
 $('clearLayers').onclick = () => {
-  enabled.clear();
-  $('categories')
-    .querySelectorAll('input')
-    .forEach((el) => (el.checked = false));
+  shapes.clear();
+  named.clear();
   syncLabels();
 };
 async function fetchLabels(r) {
+  if (r.labels) {
+    presetPaths ??= unpack('__paths__');
+    const paths = await presetPaths;
+    return r.labels.concat(paths[atlas.indexOf(r)]);
+  }
   const p = worldPoint(r.lat, r.lon),
     d = r.span / 2,
     corner = (sign) => crs.pointToLatLng(p.add([sign * d, -sign * d]).multiplyBy(256), 0).wrap();
   const sw = corner(-1),
     ne = corner(1),
     box = [sw.lat, sw.lng, ne.lat, ne.lng].map((n) => n.toFixed(6)).join(',');
-  const detail =
-    r.km > 40
-      ? ''
-      : `nwr[natural~"^(water|glacier|bay|beach)$"][name];node[waterway=waterfall][name];nwr[tourism~"^(attraction|viewpoint|museum|alpine_hut|camp_site)$"][name];nwr[historic~"^(castle|monument|ruins)$"][name];way[highway~"^(motorway|trunk|primary|secondary|tertiary|path|footway)$"][name];way[aerialway][name];`;
-  const pistes = detail ? 'way["piste:type"=downhill][area!=yes];out geom 2500;' : '';
-  const query = `[out:json][timeout:18][bbox:${box}];(node[natural=peak][name];node[place~"${detail ? '^(city|town|village|hamlet)$' : '^(town|city)$'}"][name];${detail});out center 4500;${pistes}`;
+  const detail = r.km <= 40;
+  const query =
+    `[out:json][timeout:20][maxsize:67108864][bbox:${box}];(node[natural=peak][name];node[place~"${detail ? '^(city|town|village|hamlet)$' : '^(town|city)$'}"][name];);out 3000;` +
+    (detail
+      ? `
+    (nw[natural~"^(water|glacier|bay|beach|coastline)$"];nw[waterway~"^(waterfall|river|stream|canal)$"];);out geom 2000(${box});
+    (nw[tourism~"^(attraction|viewpoint|museum|alpine_hut|camp_site)$"][name];nw[historic~"^(castle|monument|ruins)$"][name];way[place~"^(town|city|village|hamlet)$"];way[landuse=residential];way[boundary=administrative];);out geom 1500(${box});
+    way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified)$"];out geom 3000(${box});
+    (way[highway~"^(path|footway|track|bridleway|cycleway)$"];way[aerialway];);out geom 3000(${box});
+    way["piste:type"=downhill][area!=yes];out geom 2500(${box});`
+      : '');
   const res = await fetch(
     'https://overpass.private.coffee/api/interpreter?data=' + encodeURIComponent(query),
     { signal: AbortSignal.timeout(24000) },
@@ -1151,65 +1276,102 @@ async function fetchLabels(r) {
   if (!res.ok) throw Error();
   const data = await res.json();
   if (data.remark) throw Error();
-  return data.elements
-    .map((e) => {
-      const t = e.tags,
-        pt = e.center || e;
-      if (t['piste:type'] === 'downhill' && e.geometry?.length > 1)
-        return [
-          'ski',
-          t['piste:name'] || t.name || t.ref || '',
-          e.geometry.map(({ lat, lon }) => [lat, lon]),
-        ];
-      const kind =
-        t.natural === 'peak'
-          ? 'peak'
-          : t.place
-            ? 'town'
-            : t.natural || t.waterway
-              ? 'water'
-              : t.aerialway ||
-                  ['path', 'footway'].includes(t.highway) ||
-                  ['alpine_hut', 'camp_site'].includes(t.tourism)
-                ? 'trail'
-                : t.highway
-                  ? 'road'
-                  : 'landmark';
-      return [kind, t['piste:name'] || t.name, pt.lat, pt.lon];
-    })
-    .filter((f) => f[0] === 'ski' || f[1]);
+  const features = [];
+  for (const e of data.elements) {
+    const t = e.tags;
+    const kind =
+      t['piste:type'] === 'downhill'
+        ? 'ski'
+        : t.boundary
+          ? 'boundary'
+          : t.natural === 'peak'
+            ? 'peak'
+            : t.place || t.landuse === 'residential'
+              ? 'town'
+              : t.natural || t.waterway
+                ? 'water'
+                : t.aerialway ||
+                    ['path', 'footway', 'track', 'bridleway', 'cycleway'].includes(t.highway) ||
+                    ['alpine_hut', 'camp_site'].includes(t.tourism)
+                  ? 'trail'
+                  : t.highway
+                    ? 'road'
+                    : 'landmark';
+    const name = t['piste:name'] || t.name || t.ref || '';
+    if (e.type === 'node') features.push([kind, name, e.lat, e.lon]);
+    // Overpass leaves null nodes where a way exits the requested bounding box.
+    let segment = [];
+    for (const point of e.geometry || []) {
+      if (point) segment.push([point.lat, point.lon]);
+      else {
+        if (segment.length > 1) features.push([kind, name, segment]);
+        segment = [];
+      }
+    }
+    if (segment.length > 1) features.push([kind, name, segment]);
+  }
+  return features;
 }
 function syncLabels() {
+  enabled.clear();
+  $('targets').replaceChildren();
+  for (const key of ['shared', ...shapes]) {
+    const button = document.createElement('button');
+    button.textContent = groups[key] ?? 'Shared';
+    button.value = key;
+    button.onclick = () => chooseStroke(key);
+    $('targets').append(button);
+  }
+  chooseStroke(shapes.has(targetLayer) ? targetLayer : 'shared');
+  for (const key of Object.keys(groups)) {
+    $('shapes-' + key).checked = shapes.has(key);
+    $('names-' + key).checked = named.has(key);
+    if (shapes.has(key) || named.has(key)) enabled.add(key);
+  }
   const r = atlas[region],
     on = enabled.size > 0;
   $('layersState').textContent =
     enabled.size === 1 ? groups[[...enabled][0]] : on ? enabled.size + ' layers' : 'Off';
-  if (on && !r.labels && !r.loading && !r.failed) {
+  if (on && !r.loaded && !r.loading && !r.failed) {
     r.loading = true;
     fetchLabels(r)
-      .then((features) => (r.labels = features))
-      .catch(() => (r.failed = true))
+      .then((features) => {
+        r.labels = features;
+        r.loaded = true;
+      })
+      .catch(() => {
+        r.failed = true;
+        if (r.labels) presetPaths = null;
+      })
       .finally(() => {
         r.loading = false;
-        if (atlas[region] === r) syncLabels();
+        if (atlas[region] === r) {
+          syncLabels();
+          if (lab.open) previewLab();
+        }
       });
   }
   const status = !on
     ? ''
     : r.loading
-      ? 'Loading names from OpenStreetMap…'
+      ? 'Loading map features…'
       : r.failed
-        ? 'Name lookup unavailable. '
+        ? 'Map features unavailable. '
         : r.km > 40
           ? 'Above 40 km, only peaks and towns are available.'
-          : !r.labels.some((f) => enabled.has(f[0]))
-            ? 'No features in this area for these layers.'
+          : !r.labels.some(
+                ([key, name, location]) =>
+                  (named.has(key) && name) ||
+                  (shapes.has(key) &&
+                    (Array.isArray(location) || !['road', 'ski', 'boundary'].includes(key))),
+              )
+            ? 'No matching shapes or names in this area.'
             : '';
   $('labelHint').textContent =
     status ||
     (on
-      ? 'Names appear where they fit. Preview the final crop.'
-      : 'Choose which names to include in your wallpaper.');
+      ? 'Coverage varies by region. Names appear where they fit.'
+      : 'Choose shapes and names independently.');
   $('layerStatus').textContent = status;
   $('layerStatus').hidden = !status;
   if (on && r.failed) {
@@ -1224,11 +1386,11 @@ function syncLabels() {
   $('vector').disabled = $('download').disabled = $('save').disabled = on && !!r.loading;
   update();
 }
-function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorRuns) {
+function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorPaths) {
   const r = atlas[region];
   if (!enabled.size || !r.labels) return;
   const base = worldPoint(r.lat, r.lon),
-    runs = [],
+    paths = new Map(),
     points = [];
   function project(lat, lon) {
     const delta = worldPoint(lat, lon).subtract(base);
@@ -1239,8 +1401,9 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorRuns) {
   for (const [key, name, location, lon] of r.labels) {
     if (!enabled.has(key)) continue;
     let anchor;
-    if (key === 'ski') {
-      // Each way is independent. Never join nearby pistes or draw a line between label centers.
+    const line = Array.isArray(location);
+    if (line) {
+      if (!shapes.has(key) && !name) continue;
       const path = location.map(([lat, lng]) => project(lat, lng));
       if (
         path.every(([x]) => x < 0) ||
@@ -1249,13 +1412,18 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorRuns) {
         path.every(([, y]) => y > h)
       )
         continue;
-      runs.push(path);
+      if (shapes.has(key)) {
+        if (!paths.has(key)) paths.set(key, []);
+        paths.get(key).push(path);
+      }
+      if (!name || !named.has(key)) continue;
       const visible = path.filter(inside);
       anchor = visible[Math.floor(visible.length / 2)];
     } else anchor = project(location, lon);
-    if (!name || !anchor || !inside(anchor)) continue;
+    const marker = !line && shapes.has(key) && !['road', 'ski', 'boundary'].includes(key);
+    if ((!marker && (!name || !named.has(key))) || !anchor || !inside(anchor)) continue;
     const [x, y] = anchor;
-    points.push({ x, y, name, key, d: Math.hypot(x - w / 2, y - h / 2) });
+    points.push({ x, y, name, key, marker, d: Math.hypot(x - w / 2, y - h / 2) });
   }
   points.sort((a, b) => a.d - b.d);
   const main = ctx.canvas === $('map'),
@@ -1266,6 +1434,10 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorRuns) {
     names = new Set(),
     color = $('textColor').value,
     limit = Math.ceil($('frequency').value * 0.42);
+  if (routeVisible() && !$('reliefOn').checked) {
+    const { x, y, profileY, scale } = routeStats(w, h, caption, main);
+    for (let row = profileY; row <= y; row += em) boxes.push({ left: x, right: x + scale * 350, y: row });
+  }
   const [a, b, c] = color
     .slice(1)
     .match(/../g)
@@ -1277,21 +1449,28 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorRuns) {
   ctx.lineWidth = em * 0.24;
   ctx.lineJoin = 'round';
   ctx.textBaseline = 'middle';
-  if (runs.length) {
-    const strokes = [
-      [ctx.strokeStyle, em * 0.25],
-      [color, em * 0.12],
-    ];
-    if (vectorRuns) vectorRuns(runs, strokes);
+  const factor = unit / 1000,
+    outline = '#06121c';
+  for (const [key, runs] of paths) {
+    const { settings, pattern, color: ink } = strokes[key] ?? strokes.shared;
+    const width = settings[0] * factor,
+      halo = settings[1] * factor,
+      alpha = settings[3] / 100;
+    const dash = pattern === 'solid' ? [] : pattern === 'dash' ? [5 * width, 3 * width] : [0.01, 3 * width];
+    const passes = [[ink, width]];
+    if (halo) passes.unshift([outline, width + 2 * halo]);
+    if (vectorPaths) vectorPaths(key, runs, passes, dash, alpha);
     else {
       ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.setLineDash(dash);
       ctx.lineCap = 'round';
       ctx.beginPath();
       for (const path of runs) {
         ctx.moveTo(...path[0]);
         for (let i = 1; i < path.length; i++) ctx.lineTo(...path[i]);
       }
-      for (const [stroke, width] of strokes) {
+      for (const [stroke, width] of passes) {
         ctx.strokeStyle = stroke;
         ctx.lineWidth = width;
         ctx.stroke();
@@ -1308,12 +1487,19 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorRuns) {
   const scale = main ? w / ctx.canvas.clientWidth : 1;
   // Give each active category a chance before filling the remaining space by distance.
   const first = order.map((key) => points.find((f) => f.key === key)).filter(Boolean);
-  for (const { x, y, name, key } of [...first, ...points]) {
-    if (names.has(name)) continue;
-    const tw = ctx.measureText(name).width,
-      start = x + tw + em * 2 < w ? x + em * 0.7 : x - tw - em * 0.7;
-    const left = Math.min(x - em * 0.5, start),
-      right = Math.max(x + em * 0.5, start + tw);
+  for (const { x, y, name, key, marker } of [...first, ...points]) {
+    const { settings, color: ink } = strokes[key] ?? strokes.shared;
+    const radius = (unit * 0.0038 * settings[2]) / 100,
+      halo = settings[1] * factor,
+      alpha = settings[3] / 100;
+    const id = key + ':' + (name || `${x},${y}`);
+    if (names.has(id)) continue;
+    const text = named.has(key) ? name : '';
+    const tw = ctx.measureText(text).width,
+      gap = marker ? radius + em * 0.35 : 0,
+      start = text ? (x + tw + gap + em < w ? x + gap : x - tw - gap) : x;
+    const left = Math.min(x - radius, start),
+      right = Math.max(x + radius, start + tw);
     if (
       blocked.some(
         (rect) =>
@@ -1328,34 +1514,55 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorRuns) {
       continue;
     if (boxes.some((p) => Math.abs(y - p.y) < em * 2.2 && left < p.right + em && right > p.left - em))
       continue;
-    names.add(name);
+    names.add(id);
     boxes.push({ left, right, y });
-    vectorText?.(name, start, y, em, key === 'ski' ? null : [key, x]);
-    ctx.strokeText(name, start, y);
-    ctx.fillText(name, start, y);
-    if (key !== 'ski') {
-      ctx.beginPath();
-      if (key === 'peak') {
-        ctx.moveTo(x, y - em * 0.36);
-        ctx.lineTo(x - em * 0.32, y + em * 0.22);
-        ctx.lineTo(x + em * 0.32, y + em * 0.22);
-        ctx.closePath();
-      } else ctx.arc(x, y, em * 0.21, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fill();
+    if (text) {
+      vectorText?.(text, start, y, em);
+      ctx.strokeText(text, start, y);
+      ctx.fillText(text, start, y);
+    }
+    if (marker) {
+      const d =
+        key === 'peak'
+          ? `M${x} ${y - radius}l${-radius} ${1.75 * radius}h${2 * radius}Z`
+          : `M${x - radius} ${y}a${radius} ${radius} 0 1 0 ${2 * radius} 0a${radius} ${radius} 0 1 0 ${-2 * radius} 0`;
+      if (vectorPaths)
+        vectorPaths(key, null, null, null, alpha, {
+          d,
+          fill: ink,
+          stroke: outline,
+          'stroke-width': halo * 2,
+        });
+      else {
+        const point = new Path2D(d);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = ink;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = halo * 2;
+        if (halo) ctx.stroke(point);
+        ctx.fill(point);
+        ctx.restore();
+      }
     }
     if (names.size >= limit) break;
   }
-  if (names.size || runs.length) {
-    const fs = unit * 0.009;
-    ctx.font = `500 ${fs}px DM, sans-serif`;
-    ctx.textAlign = 'right';
-    ctx.lineWidth = fs * 0.23;
-    const credit = '© OpenStreetMap contributors · openstreetmap.org/copyright';
-    vectorText?.(credit, w - fs, h - fs, fs, null, true);
-    ctx.strokeText(credit, w - fs, h - fs, w * 0.85);
-    ctx.fillText(credit, w - fs, h - fs, w * 0.85);
-  }
+  ctx.restore();
+}
+// Keep attribution in screen space, including when the terrain is tilted or cropped.
+function drawCredit(ctx, w, h, vectorText) {
+  if (!enabled.size || !atlas[region].labels?.length) return;
+  const fs = Math.sqrt(w * h) * 0.009;
+  ctx.save();
+  ctx.font = `500 ${fs}px DM, sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.lineWidth = fs * 0.23;
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#04131fe0';
+  const credit = '© OpenStreetMap contributors · openstreetmap.org/copyright';
+  vectorText?.(credit, w - fs, h - fs, fs, true);
+  ctx.strokeText(credit, w - fs, h - fs, w * 0.85);
+  ctx.fillText(credit, w - fs, h - fs, w * 0.85);
   ctx.restore();
 }
 
@@ -1478,8 +1685,10 @@ function colorButton(button, label, index) {
     let s, v;
     function preview(hex, typing = false) {
       show(hex);
+      if (button.id === 'pathColor') saveStroke();
       if (index !== undefined) {
-        colors[index] = hex;
+        if (index === 4) snow = hex;
+        else colors[index] = hex;
         swatches();
       }
       update();
@@ -1610,14 +1819,9 @@ $('caption').onchange = () => redraw();
 $('crop').onclose = () => redraw();
 // Sample the same bicubic surface as the canvas. Trace beyond the crop so the
 // closed edges of the contour polygons never leave a frame around the artwork.
-function svgArtwork(w, h, caption) {
+function contourPaths(w, h, x0, y0, step, resolution, pad) {
   const n = Math.sqrt(grid.length),
-    long = Math.max(w, h),
-    step = (n - 5) / (long * zoom);
-  const x0 = 2 + cx * (n - 5) - (w * step) / 2,
-    y0 = 2 + cy * (n - 5) - (h * step) / 2;
-  const scale = long / 900,
-    pad = 4,
+    scale = Math.max(w, h) / resolution,
     nx = Math.ceil(w / scale) + 2 * pad,
     ny = Math.ceil(h / scale) + 2 * pad;
   const values = new Float32Array(nx * ny),
@@ -1635,7 +1839,7 @@ function svgArtwork(w, h, caption) {
   }
   const trace = window.isolines().size([nx, ny]);
   const coord = (x) => Math.round((x - pad) * scale * 100) / 100;
-  function path(level) {
+  return function path(level) {
     const parts = [];
     for (const rings of trace.contour(values, level).coordinates)
       for (const ring of rings) {
@@ -1650,7 +1854,15 @@ function svgArtwork(w, h, caption) {
         if (points.length > 2) parts.push('M' + points.join(' ') + 'Z');
       }
     return parts.join('');
-  }
+  };
+}
+function svgArtwork(w, h, caption) {
+  const n = Math.sqrt(grid.length),
+    long = Math.max(w, h),
+    step = (n - 5) / (long * zoom);
+  const x0 = 2 + cx * (n - 5) - (w * step) / 2,
+    y0 = 2 + cy * (n - 5) - (h * step) / 2;
+  const path = contourPaths(w, h, x0, y0, step, 900, 4);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   function add(parent, tag, attributes, text) {
     const el = document.createElementNS(svg.namespaceURI, tag);
@@ -1664,6 +1876,18 @@ function svgArtwork(w, h, caption) {
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   add(svg, 'title', {}, atlas[region].name);
   add(svg, 'rect', { width: w, height: h, fill: colors[0] });
+  if (style === 'altitude') {
+    const fills = altitudeColors();
+    normalizedLimits().forEach((level, i) => {
+      if (level < 1)
+        add(svg, 'path', {
+          d: path(level),
+          fill: fills[i + 1],
+          'fill-rule': 'evenodd',
+          'data-metres': limits[i],
+        });
+    });
+  }
   if (style === 'bands') {
     const group = add(svg, 'g', { id: 'elevation-bands', 'fill-rule': 'evenodd' }),
       bands = +$('bands').value - 1,
@@ -1695,7 +1919,7 @@ function svgArtwork(w, h, caption) {
     }
   }
   const ctx = document.createElement('canvas').getContext('2d');
-  if (enabled.size || caption) {
+  if (enabled.size || caption || routeVisible()) {
     const fonts = [...document.querySelector('style').sheet.cssRules].filter(
       (rule) => rule.type === CSSRule.FONT_FACE_RULE,
     );
@@ -1706,7 +1930,7 @@ function svgArtwork(w, h, caption) {
     'paint-order': 'stroke',
     'stroke-linejoin': 'round',
   });
-  function vectorText(name, x, y, size, marker, credit) {
+  function vectorText(name, x, y, size, credit) {
     const attrs = { fill: ctx.fillStyle, stroke: ctx.strokeStyle, 'stroke-width': ctx.lineWidth };
     const t = add(
       labels,
@@ -1725,23 +1949,23 @@ function svgArtwork(w, h, caption) {
     );
     t.setAttribute('textLength', Math.min(ctx.measureText(name).width, w * 0.85));
     t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
-    if (marker) {
-      const [key, m] = marker;
-      if (key === 'peak')
-        add(labels, 'path', {
-          ...attrs,
-          d: `M${m} ${y - size * 0.36}l${-size * 0.32} ${size * 0.58}h${size * 0.64}Z`,
-        });
-      else add(labels, 'circle', { ...attrs, cx: m, cy: y, r: size * 0.21 });
-    }
   }
-  drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, (runs, strokes) => {
-    const group = add(labels, 'g', { id: 'ski-runs', fill: 'none', 'stroke-linecap': 'round' });
+  drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, (key, runs, strokes, dash, opacity, marker) => {
+    if (marker) return add(labels, 'path', { ...marker, opacity, 'data-layer': key });
+    const group = add(labels, 'g', {
+      id: key === 'ski' ? 'ski-runs' : key + '-paths',
+      fill: 'none',
+      'stroke-linecap': 'round',
+      'stroke-dasharray': dash.join(' ') || 'none',
+      'stroke-opacity': opacity,
+    });
     const d = runs
       .map((path) => 'M' + path.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' '))
       .join('');
     for (const [stroke, width] of strokes) add(group, 'path', { d, stroke, 'stroke-width': width });
   });
+  svgRoute(svg, add, w, h, x0, y0, step, caption);
+  drawCredit(ctx, w, h, vectorText);
   if (caption) {
     const unit = Math.min(w, h),
       m = unit * 0.065;

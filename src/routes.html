@@ -1,0 +1,43 @@
+<dialog id="routes" class="drawer" aria-labelledby="routeTitle">
+  <div class="row">
+    <h2 id="routeTitle">GPX route</h2>
+    <button class="square close" aria-label="Close route settings" data-icon="x"></button>
+  </div>
+  <div class="body">
+    <p id="routePrivacy">Open a GPX track or route up to 10 MB. It stays in this tab and clears on reload.</p>
+    <input type="file" id="routeFile" accept=".gpx,application/gpx+xml" autocomplete="off" hidden />
+    <button id="routeOpen" class="field" data-icon="plus" aria-describedby="routePrivacy" autofocus>
+      <span>Choose GPX file</span>
+    </button>
+    <p id="routeError" role="alert"></p>
+    <div id="routeDetails" hidden>
+      <div class="row">
+        <div>
+          <h3 id="routeName" dir="auto"></h3>
+          <small id="routeSummary"></small>
+        </div>
+        <button class="subtle" id="routeRemove">Remove</button>
+      </div>
+      <p id="routeHint" role="status"></p>
+      <button id="routeFit" class="field" data-icon="expand">Fit route to crop</button>
+      <label class="toggle" data-icon="eye">
+        Show route<input type="checkbox" id="routeShow" role="switch" checked />
+      </label>
+      <label class="toggle" data-icon="peak">
+        Elevation profile<input type="checkbox" id="routeProfile" role="switch" checked />
+      </label>
+      <label class="toggle" data-icon="track">
+        Distance<input type="checkbox" id="routeDistance" role="switch" checked />
+      </label>
+      <label class="toggle" data-icon="plus">
+        Ascent<input type="checkbox" id="routeAscent" role="switch" checked />
+      </label>
+      <button class="colorline" id="routeColor" value="#ff7952"></button>
+      <label class="slider"
+        ><span class="row">Route width<output id="routeWidthVal"></output></span>
+        <input id="routeWidth" type="range" min="0.5" max="8" step="0.5" value="3.5"
+      /></label>
+    </div>
+  </div>
+  <div class="foot"><button class="primary close">Done</button></div>
+</dialog>

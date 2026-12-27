@@ -38,12 +38,9 @@
           <button id="minus" data-icon="minus" aria-label="Zoom out" title="Zoom out"></button
           ><output id="zoom"></output
           ><button id="plus" data-icon="plus" aria-label="Zoom in" title="Zoom in"></button><i></i
-          ><button
-            data-icon="expand"
-            id="preview"
-            title="Preview export"
-            aria-label="Preview export"
-          ></button>
+          ><button data-icon="expand" id="preview" title="Preview export" aria-label="Preview export">
+            <span>Preview</span>
+          </button>
         </div>
       </div>
       <aside class="panel" aria-label="Wallpaper settings">
@@ -54,7 +51,7 @@
         </div>
         <div class="inner" id="settings">
           <button id="openLab" data-icon="star" aria-haspopup="dialog" disabled>
-            Topo Lab <span>Devices &amp; palettes</span>
+            Topo Lab <span>Devices &amp; prints</span>
           </button>
           <section>
             <div class="row">
@@ -84,23 +81,27 @@
                 Reset
               </button>
             </div>
-            <label class="slider" for="density"
-              ><span class="row">Contour density<output id="densityVal"></output></span
-              ><input id="density" type="range" min="5" max="100" value="52"
-            /></label>
-            <label class="slider" for="weight"
-              ><span class="row">Line weight<output id="weightVal"></output></span
-              ><input id="weight" type="range" min="0" max="3" step="0.1" value="1.0"
-            /></label>
-            <label class="slider" for="shade"
-              ><span class="row">Hillshade<output id="shadeVal"></output></span
-              ><input id="shade" type="range" min="0" max="100" value="65"
-            /></label>
-            <button id="labelsButton" class="row" aria-haspopup="dialog">
-              <span data-icon="type">Map labels</span><span id="layersState">Off</span
+            <button class="setting" data-pane-id="surface" aria-haspopup="dialog">
+              <span data-icon="layers">Surface</span><span id="surfaceState">Gradient</span
+              ><span data-icon="down"></span>
+            </button>
+            <button class="setting" data-pane-id="lighting" aria-haspopup="dialog">
+              <span data-icon="sun">Sunlight</span><span id="sunState">Off</span
+              ><span data-icon="down"></span>
+            </button>
+            <button class="setting" data-pane-id="camera" aria-haspopup="dialog">
+              <span data-icon="peak">3D relief</span><span id="viewState">Off</span
+              ><span data-icon="down"></span>
+            </button>
+            <button id="labelsButton" class="setting" aria-haspopup="dialog">
+              <span data-icon="type">Map layers</span><span id="layersState">Off</span
               ><span data-icon="down"></span>
             </button>
             <div id="layerStatus" role="status" hidden></div>
+            <button id="routeButton" class="setting" aria-haspopup="dialog">
+              <span data-icon="track">GPX route</span><span id="routeState">Import</span
+              ><span data-icon="down"></span>
+            </button>
           </section>
           <section>
             <div id="quickSize">
@@ -188,34 +189,12 @@
             </span>
             <span data-icon="expand"></span>
           </button>
-          <span id="stageCaption"></span>
         </div>
         <div id="labControls">
-          <nav class="segments" aria-label="Experiments">
-            <button data-lab="mixes">Palettes</button>
+          <nav class="segments" aria-label="Export options">
             <button data-lab="devices">Devices</button>
             <button data-lab="print">Print</button>
           </nav>
-          <div id="mixes">
-            <div class="row">
-              <h3>Current palette</h3>
-              <button id="generate" data-icon="shuffle">Generate</button>
-            </div>
-            <div id="chips"></div>
-            <form id="favoriteForm">
-              <input
-                id="mixName"
-                placeholder="Name this palette"
-                aria-label="Palette name"
-                maxlength="32"
-                required
-              />
-              <button data-icon="star">Save</button>
-            </form>
-            <h3>Favorites</h3>
-            <div id="favorites"></div>
-            <p role="status" id="mixNote"></p>
-          </div>
           <div id="devices" hidden>
             <div class="segments" role="group" aria-label="Wallpaper crop">
               <button data-device="phone" data-icon="phone" aria-pressed="true">Phone</button>
@@ -356,55 +335,205 @@
         <button class="square close" aria-label="Close colors" data-icon="x"></button>
       </div>
       <div class="body">
-        <div class="segments">
-          <button data-style="gradient">Gradient</button><button data-style="bands">Bands</button
-          ><button data-style="flat">Flat</button>
-        </div>
         <div id="stops"></div>
-        <label class="slider" for="mid"
-          ><span class="row">Midpoint<output id="midVal"></output></span
-          ><input id="mid" type="range" min="5" max="95" value="63"
-        /></label>
-        <label class="slider" for="bands"
-          ><span class="row">Color bands<output id="bandsVal"></output></span
-          ><input id="bands" type="range" min="2" max="24" value="7"
-        /></label>
-        <label class="slider" for="opacity"
-          ><span class="row">Line opacity<output id="opacityVal"></output></span
-          ><input id="opacity" type="range" min="0" max="100" value="100"
-        /></label>
-        <label class="slider" for="grain"
-          ><span class="row">Grain<output id="grainVal"></output></span
-          ><input id="grain" type="range" min="0" max="100" value="25"
-        /></label>
-        <div class="row" style="margin-top: 22px">
-          <button class="subtle" id="reverse" data-icon="swap">Reverse elevations</button
-          ><button class="subtle" id="restore" data-icon="undo">Restore palette</button>
+        <div class="row" id="paletteActions">
+          <button class="subtle" id="reverse" data-icon="swap">Reverse</button>
+          <button class="subtle" id="restore" data-icon="undo">Restore</button>
+          <button class="subtle" id="generate" data-icon="shuffle">Generate</button>
+        </div>
+        <h3>Favorites</h3>
+        <form id="favoriteForm">
+          <input
+            id="mixName"
+            placeholder="Name this palette"
+            aria-label="Palette name"
+            maxlength="32"
+            required
+          />
+          <button data-icon="star">Save</button>
+        </form>
+        <p role="status" id="mixNote"></p>
+        <div id="favorites"></div>
+      </div>
+      <div class="foot"><button class="primary close">Done</button></div>
+    </dialog>
+    <dialog id="terrain" class="drawer" aria-label="Terrain settings">
+      <div class="row">
+        <h2>Terrain</h2>
+        <button class="square close" aria-label="Close terrain" data-icon="x"></button>
+      </div>
+      <nav class="segments" aria-label="Terrain tools">
+        <button data-pane-id="surface">Surface</button>
+        <button data-pane-id="lighting">Sunlight</button>
+        <button data-pane-id="camera">3D relief</button>
+      </nav>
+      <div class="body">
+        <div id="surface">
+          <div id="surfaces" role="group" aria-label="Surface style">
+            <button data-style="gradient">Gradient</button><button data-style="bands">Bands</button>
+            <button data-style="flat">Flat</button><button data-style="paper">Paper</button>
+            <button data-style="altitude">Elevation</button>
+          </div>
+          <div id="altitudes" hidden>
+            <p id="heightRange"></p>
+            <div id="limits"></div>
+            <p>Set each lower limit in metres. Save the colors and limits together in Edit colors.</p>
+          </div>
+          <label class="slider">
+            <span class="row">Midpoint<output id="midVal"></output></span>
+            <input id="mid" type="range" min="5" max="95" value="63"
+          /></label>
+          <label class="slider"
+            ><span class="row">Layers<output id="bandsVal"></output></span>
+            <input id="bands" type="range" min="2" max="24" value="7"
+          /></label>
+          <div id="material" hidden>
+            <label class="slider"
+              ><span class="row">Sheet thickness<output id="depthVal"></output></span>
+              <input id="depth" type="range" min="1" max="10" value="4"
+            /></label>
+            <label class="slider"
+              ><span class="row">Shadow<output id="shadowVal"></output></span>
+              <input id="shadow" type="range" min="0" max="100" value="65"
+            /></label>
+            <div class="segments" aria-label="Paper texture" role="group">
+              <button data-texture="smooth">Smooth</button><button data-texture="pulp">Pulp</button
+              ><button data-texture="linen">Linen</button>
+            </div>
+          </div>
+          <label class="slider"
+            ><span class="row">Hillshade<output id="shadeVal"></output></span>
+            <input id="shade" type="range" min="0" max="100" value="65"
+          /></label>
+          <label class="slider"
+            ><span class="row">Grain<output id="grainVal"></output></span>
+            <input id="grain" type="range" min="0" max="100" value="25"
+          /></label>
+          <div id="lines">
+            <label class="slider"
+              ><span class="row">Contour density<output id="densityVal"></output></span>
+              <input id="density" type="range" min="5" max="100" value="52"
+            /></label>
+            <label class="slider"
+              ><span class="row">Line weight<output id="weightVal"></output></span>
+              <input id="weight" type="range" min="0" max="3" step="0.1" value="1.0"
+            /></label>
+            <label class="slider"
+              ><span class="row">Line opacity<output id="opacityVal"></output></span>
+              <input id="opacity" type="range" min="0" max="100" value="100"
+            /></label>
+          </div>
+        </div>
+        <div id="lighting" hidden>
+          <label class="toggle">Simulate sunlight<input id="sunOn" type="checkbox" role="switch" /></label>
+          <div class="segments">
+            <button data-sun="manual">Compass</button><button data-sun="time">Date &amp; time</button>
+          </div>
+          <div id="solarInputs" hidden>
+            <label>Date<input type="date" id="sunDate" /></label>
+            <label>UTC<input type="time" id="sunTime" /></label>
+          </div>
+          <div id="sunDial">
+            <div
+              id="compass"
+              role="slider"
+              aria-label="Sun direction"
+              aria-valuemin="0"
+              aria-valuemax="359"
+              tabindex="0"
+            >
+              <span>N</span><span>E</span><span>S</span><span>W</span><i></i>
+            </div>
+            <div>
+              <div class="row">Direction<output id="bearing"></output></div>
+              <label class="slider"
+                ><span class="row">Sun height<output id="sunHeightVal"></output></span>
+                <input id="sunHeight" type="range" min="0" max="90" value="24"
+              /></label>
+            </div>
+          </div>
+          <p id="sunHint"></p>
+        </div>
+        <div id="camera" hidden>
+          <label class="toggle">3D relief<input id="reliefOn" type="checkbox" role="switch" /></label>
+          <p>Drag the map to orbit. Hold Shift while dragging to pan. Pinch or scroll to zoom.</p>
+          <label class="slider"
+            ><span class="row">Tilt<output id="tiltVal"></output></span>
+            <input type="range" id="tilt" min="0" max="75" value="53"
+          /></label>
+          <label class="slider"
+            ><span class="row">Rotation<output id="rotationVal"></output></span>
+            <input type="range" id="rotation" min="0" max="360" value="25"
+          /></label>
+          <label class="slider"
+            ><span class="row">Exaggeration<output id="exaggerationVal"></output></span>
+            <input type="range" id="exaggeration" min="0" max="3" step="0.1" value="1.2"
+          /></label>
+          <label class="slider"
+            ><span class="row">Field of view<output id="perspectiveVal"></output></span>
+            <input type="range" id="perspective" min="15" max="80" value="42"
+          /></label>
         </div>
       </div>
       <div class="foot"><button class="primary close">Done</button></div>
     </dialog>
-    <dialog id="labels" class="drawer" aria-label="Map labels">
+    <dialog id="labels" class="drawer" aria-label="Map layers">
       <div class="row">
-        <h2>Map labels</h2>
-        <button class="square close" aria-label="Close labels" data-icon="x"></button>
+        <h2>Map layers</h2>
+        <button class="square close" aria-label="Close map layers" data-icon="x"></button>
       </div>
+      <nav class="segments" aria-label="Map tools">
+        <button data-layer-tab="categories" aria-pressed="true">Layers</button>
+        <button data-layer-tab="pathStyle" aria-pressed="false">Geometry</button>
+        <button data-layer-tab="typeStyle" aria-pressed="false">Labels</button>
+      </nav>
       <div class="body">
-        <div id="categories"></div>
-        <div class="segments" role="group" id="labelFonts" aria-label="Label font">
-          <button data-font="sans" aria-pressed="true">Sans</button>
-          <button data-font="serif" aria-pressed="false">Serif</button>
-          <button data-font="mono" aria-pressed="false">Mono</button>
+        <div id="categories">
+          <div class="layerRow"><span>Features</span><span>Shapes</span><span>Names</span></div>
         </div>
-        <button class="colorline" id="textColor" value="#ffffff" aria-haspopup="dialog"></button>
-        <label class="slider" for="typeSize"
-          ><span class="row">Text size<output id="typeSizeVal"></output></span
-          ><input id="typeSize" type="range" min="65" max="170" step="5" value="100"
-        /></label>
-        <label class="slider" for="frequency"
-          ><span class="row">Label density<output id="frequencyVal"></output></span
-          ><input id="frequency" type="range" min="5" max="100" step="5" value="45"
-        /></label>
+        <div id="pathStyle" hidden>
+          <div id="targets" role="group" aria-label="Style shapes"></div>
+          <button class="colorline" id="pathColor" value="#ffe1aa"></button>
+          <div class="segments" aria-label="Stroke pattern" role="group">
+            <button data-dash="solid" aria-pressed="true">Solid</button>
+            <button data-dash="dash" aria-pressed="false">Dashed</button>
+            <button data-dash="dot" aria-pressed="false">Dotted</button>
+          </div>
+          <label class="slider"
+            ><span class="row">Line width<output id="pathWidthVal"></output></span>
+            <input id="pathWidth" type="range" min="0.2" max="6" step="0.1" value="1.5"
+          /></label>
+          <label class="slider"
+            ><span class="row">Outline<output id="haloVal"></output></span>
+            <input id="halo" type="range" min="0" max="3" step="0.1" value="0.5"
+          /></label>
+          <label class="slider"
+            ><span class="row">Marker size<output id="markerSizeVal"></output></span>
+            <input id="markerSize" type="range" min="25" max="200" value="100"
+          /></label>
+          <label class="slider"
+            ><span class="row">Opacity<output id="pathAlphaVal"></output></span>
+            <input id="pathAlpha" type="range" min="5" max="100" value="90"
+          /></label>
+          <button id="inheritStroke" hidden>Use shared style</button>
+          <p id="pathHint">Shared style applies unless a layer has its own style.</p>
+        </div>
+        <div id="typeStyle" hidden>
+          <div class="segments" role="group" id="labelFonts" aria-label="Label font">
+            <button data-font="sans" aria-pressed="true">Sans</button>
+            <button data-font="serif" aria-pressed="false">Serif</button>
+            <button data-font="mono" aria-pressed="false">Mono</button>
+          </div>
+          <button class="colorline" id="textColor" value="#ffffff" aria-haspopup="dialog"></button>
+          <label class="slider" for="typeSize"
+            ><span class="row">Text size<output id="typeSizeVal"></output></span
+            ><input id="typeSize" type="range" min="65" max="170" step="5" value="100"
+          /></label>
+          <label class="slider" for="frequency"
+            ><span class="row">Label density<output id="frequencyVal"></output></span
+            ><input id="frequency" type="range" min="5" max="100" step="5" value="45"
+          /></label>
+        </div>
         <p id="labelHint" role="status"></p>
         <div class="row">
           <small
@@ -486,16 +615,18 @@
           distance to set its longest side, then select Use this area. Save a pin with the star.
         </p>
         <p>
-          Choose Map labels to add nearby names. Preview shows the final crop and can add a separate region
-          title with reference coordinates. Terrain and names are approximate, for art rather than navigation.
+          Choose Map layers to add paths, markers or nearby names. Preview shows the final crop and can add a
+          separate region title with reference coordinates. Terrain and names are approximate, for art rather
+          than navigation.
         </p>
         <details>
           <summary style="margin-top: 16px; cursor: pointer">Online features and privacy</summary>
           <p>
             Presets and built-in suggestions work offline. Submitting a place name also searches Photon, then
             Open-Meteo if needed. Custom areas need internet: OpenStreetMap and Mapzen receive tile requests,
-            and Private.coffee’s Overpass service receives the selected area for map labels. GPS is optional.
-            Saved pins stay in this browser.
+            and Private.coffee’s Overpass service receives the selected area for map layers. GPS is optional.
+            Saved pins and favorite palettes stay in this browser. GPX files stay in this tab until you
+            reload.
           </p>
           <p>
             City index adapted from
@@ -512,9 +643,10 @@
             Map and label data ©
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
               >OpenStreetMap contributors</a
-            >. Preset ski runs via
+            >. Preset shapes via <a href="https://openfreemap.org/">OpenFreeMap</a> and ©
+            <a href="https://openmaptiles.org/">OpenMapTiles</a>. Preset ski runs via
             <a href="https://openskimap.org/" target="_blank" rel="noopener">OpenSkiMap</a>. The extracted
-            labels and ski paths are included under the Open Database License (ODbL). Map powered by Leaflet.
+            labels and paths are included under the Open Database License (ODbL). Map powered by Leaflet.
             Overview: Natural Earth.
           </p>
           <p>
