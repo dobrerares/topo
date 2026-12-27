@@ -86,8 +86,12 @@ function prepare(image) {
     ctx = c.getContext('2d');
   ctx.drawImage(image, 0, 0);
   const px = ctx.getImageData(0, 0, n, n).data;
-  let a = Float32Array.from({ length: n * n }, (_, i) => px[i * 4] / 255),
-    b = new Float32Array(n * n);
+  const samples = new Float32Array(n * n);
+  for (let i = 0; i < samples.length; i++) samples[i] = px[i * 4] / 255;
+  return smoothTerrain(samples, n);
+}
+function smoothTerrain(a, n) {
+  let b = new Float32Array(n * n);
   for (let pass = 0; pass < 2; pass++) {
     const d = pass ? n : 1;
     for (let i = 0; i < a.length; i++) {
@@ -209,6 +213,7 @@ function draw(canvas, w, h, field = grid, thumb = false, caption = false) {
     const unit = Math.min(w, h),
       m = unit * 0.065,
       r = atlas[region];
+    ctx.save();
     ctx.fillStyle = 'white';
     ctx.shadowColor = '#0009';
     ctx.shadowBlur = unit * 0.015;
@@ -216,6 +221,7 @@ function draw(canvas, w, h, field = grid, thumb = false, caption = false) {
     ctx.fillText(r.name, m, h - m - unit * 0.043, w - 2 * m);
     ctx.font = `${unit * 0.021}px monospace`;
     ctx.fillText($('coords').textContent, m, h - m, w - 2 * m);
+    ctx.restore();
   }
 }
 let pending = false,
@@ -303,7 +309,18 @@ $('plus').onclick = () => zoomBy(1.15);
 $('minus').onclick = () => zoomBy(1 / 1.15);
 for (const c of [$('map'), $('frame')]) {
   const pointers = new Map();
-  let gap = 0;
+  // Keep the terrain under the cursor or pinch midpoint fixed as the scale changes.
+  function zoomAt(factor, x, y, dx = 0, dy = 0) {
+    const rect = c.getBoundingClientRect();
+    const span = Math.max(rect.width, rect.height);
+    const next = clamp(zoom * factor, 1, 5);
+    const shift = (1 / zoom - 1 / next) / span;
+    framing(
+      next,
+      cx + (x - rect.left - rect.width / 2) * shift - dx / (zoom * span),
+      cy + (y - rect.top - rect.height / 2) * shift - dy / (zoom * span),
+    );
+  }
   c.onpointerdown = (e) => {
     c.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
@@ -313,11 +330,20 @@ for (const c of [$('map'), $('frame')]) {
     const old = pointers.get(e.pointerId);
     if (!old) return;
     pointers.set(e.pointerId, e);
+    if (pointers.size > 2) return;
     if (pointers.size === 2) {
-      const [a, b] = pointers.values(),
-        d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      if (gap) zoomBy(d / gap);
-      gap = d;
+      const [a, b] = pointers.values();
+      const other = a === e ? b : a;
+      const distance = (p) => Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY);
+      const before = distance(old);
+      if (before > 0)
+        zoomAt(
+          distance(e) / before,
+          (e.clientX + other.clientX) / 2,
+          (e.clientY + other.clientY) / 2,
+          (e.clientX - old.clientX) / 2,
+          (e.clientY - old.clientY) / 2,
+        );
       return;
     }
     const s = zoom * Math.max(c.clientWidth, c.clientHeight);
@@ -325,12 +351,11 @@ for (const c of [$('map'), $('frame')]) {
   };
   c.onlostpointercapture = (e) => {
     pointers.delete(e.pointerId);
-    gap = 0;
     if (!pointers.size) c.classList.remove('dragging');
   };
   c.onwheel = (e) => {
     e.preventDefault();
-    zoomBy(Math.exp(-clamp(e.deltaY, -200, 200) * 0.0015));
+    zoomAt(Math.exp(-clamp(e.deltaY, -200, 200) * 0.0015), e.clientX, e.clientY);
   };
   c.onkeydown = (e) => {
     const k = e.key;
@@ -988,30 +1013,31 @@ async function terrain(r, signal) {
       return ctx.getImageData(0, 0, 256, 256).data;
     }),
   );
+  // Interpolate decoded heights, never the individual RGB bytes of a Terrarium tile.
+  function elevation(u, v) {
+    u = clamp(u, 0, width * 256 - 1);
+    v = clamp(v, 0, height * 256 - 1);
+    const tile = tiles[(v >> 8) * width + (u >> 8)];
+    const k = ((v % 256) * 256 + (u % 256)) * 4;
+    return Math.max(0, tile[k] * 256 + tile[k + 1] + tile[k + 2] / 256 - 32768);
+  }
   const samples = new Float32Array(320 * 320);
   let lo = Infinity,
     hi = -Infinity;
   for (let i = 0; i < samples.length; i++) {
-    const u = Math.floor(256 * (x - left + ((i % 320) / 319) * span * n)),
-      v = Math.floor(256 * (y - top + (Math.floor(i / 320) / 319) * span * n));
-    const tile = tiles[Math.min(height - 1, v >> 8) * width + Math.min(width - 1, u >> 8)],
-      k = ((v % 256) * 256 + (u % 256)) * 4;
-    const h = Math.max(0, tile[k] * 256 + tile[k + 1] + tile[k + 2] / 256 - 32768);
+    const u = 256 * (x - left + ((i % 320) / 319) * span * n) - 0.5;
+    const v = 256 * (y - top + (Math.floor(i / 320) / 319) * span * n) - 0.5;
+    const col = Math.floor(u), row = Math.floor(v), dx = u - col, dy = v - row;
+    const north = elevation(col, row) * (1 - dx) + elevation(col + 1, row) * dx;
+    const south = elevation(col, row + 1) * (1 - dx) + elevation(col + 1, row + 1) * dx;
+    const h = north * (1 - dy) + south * dy;
     samples[i] = h;
     lo = Math.min(lo, h);
     hi = Math.max(hi, h);
   }
   if (hi - lo < 0.5) throw Error('No land relief here. Try a wider area or move inland.');
-  const c = document.createElement('canvas');
-  c.width = c.height = 320;
-  const ctx = c.getContext('2d'),
-    image = ctx.createImageData(320, 320);
-  samples.forEach((h, i) => {
-    image.data[i * 4] = ((h - lo) * 255) / (hi - lo);
-    image.data[i * 4 + 3] = 255;
-  });
-  ctx.putImageData(image, 0, 0);
-  return prepare(c);
+  for (let i = 0; i < samples.length; i++) samples[i] = (samples[i] - lo) / (hi - lo);
+  return smoothTerrain(samples, 320);
 }
 $('applyMap').onclick = async () => {
   const r = selection();
@@ -1792,7 +1818,6 @@ async function init() {
     $('regions').append(b);
     if (i === 0) {
       choose(0);
-      redraw();
     } else {
       b.setAttribute('aria-pressed', false);
       b.lastElementChild.style.display = 'none';
