@@ -555,8 +555,22 @@ body:has(#paint[open]:not([inert])) #lab :is(#labControls, header button, footer
 #devices input[type='range'] {
   height: 32px;
 }
-#devices > label {
+#devices > label:first-of-type,
+#standardEdges > label,
+#blackEdges > label {
   margin-top: 12px;
+}
+#edgeWidths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+  margin: 14px 0 18px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #blackEdges:not([hidden]),
+  #standardEdges:not([hidden]) {
+    animation: enter 0.25s var(--ease);
+  }
 }
 #devices label:has(+ input:disabled),
 #devices input:disabled {
@@ -649,7 +663,7 @@ body:has(#paint[open]:not([inert])) #lab :is(#labControls, header button, footer
   }
   #labBody:has([data-view='phone']) {
     --preview-height: clamp(180px, 94dvh - 510px, 310px);
-    scroll-padding-top: calc(var(--preview-height) + 14px);
+    scroll-padding-top: 60px;
   }
   #stage[data-view='phone'] {
     height: var(--preview-height);
@@ -667,6 +681,9 @@ body:has(#paint[open]:not([inert])) #lab :is(#labControls, header button, footer
     }
   }
   @media (min-height: 600px) {
+    #labBody:has([data-view='phone']) {
+      scroll-padding-top: calc(var(--preview-height) + 14px);
+    }
     #stage[data-view='phone'] {
       position: sticky;
       z-index: 2;

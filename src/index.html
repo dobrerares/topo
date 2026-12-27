@@ -220,6 +220,33 @@
             <label class="toggle"
               >Region title &amp; coordinates<input type="checkbox" role="switch" id="caption"
             /></label>
+            <label class="toggle" id="amoledToggle">
+              AMOLED mode
+              <input type="checkbox" role="switch" id="amoled" aria-controls="blackEdges standardEdges" />
+            </label>
+            <div id="blackEdges" hidden>
+              <p>Fade into pure black. Widths are relative to the shorter side.</p>
+              <label for="marginWidth" class="row">Black margin <output id="marginWidthVal"></output></label>
+              <input type="range" min="1" max="8" id="marginWidth" value="2" />
+              <div id="edgeWidths" role="group" aria-label="Fade width per edge">
+                <div>
+                  <label for="fadeTop" class="row">Top <output id="fadeTopVal"></output></label>
+                  <input type="range" min="0" max="40" id="fadeTop" value="18" />
+                </div>
+                <div>
+                  <label for="fadeBottom" class="row">Bottom <output id="fadeBottomVal"></output></label>
+                  <input type="range" min="0" max="40" id="fadeBottom" value="18" />
+                </div>
+                <div>
+                  <label for="fadeLeft" class="row">Left <output id="fadeLeftVal"></output></label>
+                  <input type="range" min="0" max="40" id="fadeLeft" value="18" />
+                </div>
+                <div>
+                  <label for="fadeRight" class="row">Right <output id="fadeRightVal"></output></label>
+                  <input type="range" min="0" max="40" id="fadeRight" value="18" />
+                </div>
+              </div>
+            </div>
             <div id="phoneSettings">
               <h3>Lock screen</h3>
               <div class="segments" role="group" aria-label="Clock style">
@@ -231,11 +258,13 @@
               <input type="range" min="0" max="100" id="quiet" value="58" />
               <div class="segments" data-fade="clock" role="group" aria-label="Clock fade color"></div>
             </div>
-            <label for="edgeFade" class="row">Edge fade <output id="edgeFadeVal"></output></label>
-            <input type="range" min="0" max="100" id="edgeFade" value="0" />
-            <div class="segments" data-fade="edge" role="group" aria-label="Edge fade color"></div>
-            <label for="edgeReach" class="row">Fade reach <output id="edgeReachVal"></output></label>
-            <input type="range" min="5" max="50" id="edgeReach" value="25" />
+            <div id="standardEdges">
+              <label for="edgeFade" class="row">Edge fade <output id="edgeFadeVal"></output></label>
+              <input type="range" min="0" max="100" id="edgeFade" value="0" />
+              <div class="segments" data-fade="edge" role="group" aria-label="Edge fade color"></div>
+              <label for="edgeReach" class="row">Fade reach <output id="edgeReachVal"></output></label>
+              <input type="range" min="5" max="50" id="edgeReach" value="25" />
+            </div>
             <p id="phoneNote">Fades are included. The clock and icons are preview only.</p>
           </div>
           <div id="print" hidden>

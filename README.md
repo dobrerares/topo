@@ -35,6 +35,8 @@ Open **Export** and choose **Screen**, **Phone** or **Print**. Screen supports c
 
 Edge fade and the phone’s clock fade each have their own color. **Neutral** darkens toward black, **Palette** follows the darkest swatch, and **Custom** opens the color picker. Increase the fade above 0% to see it. Both PNG and SVG include the fades.
 
+Turn on **AMOLED mode** in Screen or Phone to blend into a pure black (#000000) border. The black margin and each side’s fade width are percentages of the shorter image dimension. A width of 0% leaves a hard edge on that side. Switching AMOLED off restores your regular edge fade. The clock fade stays independent.
+
 The compiled renderer is checked in. Only when changing `src/render.c`, run `./compile.sh` with Zig 0.14.1 on your path, then `node build.mjs`. The WebAssembly renderer processes four terrain pixels at a time and samples the 3D relief texture. Browsers without WebAssembly SIMD use a JavaScript fallback. Both paths render PNGs at the requested resolution.
 
 ## Sources and privacy

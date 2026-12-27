@@ -11,6 +11,7 @@ let cursor = -1,
 const channels = ['mid', 'bands', 'opacity', 'grain'];
 const controls = ['density', 'weight', 'shade', 'typeSize', 'frequency'];
 const fades = ['quiet', 'edgeFade', 'edgeReach'];
+const blackEdges = ['marginWidth', 'fadeTop', 'fadeBottom', 'fadeLeft', 'fadeRight'];
 const fadeColors = { clock: 'neutral', edge: 'neutral' };
 const values = (ids) => ids.map((id) => +$(id).value);
 const mix = () => ({ palette, colors: [...colors], snow, limits: [...limits] });
@@ -35,6 +36,8 @@ const snapshot = () => ({
   terrain: values(controls),
   fades: values(fades),
   fadeColors: { ...fadeColors },
+  amoled: $('amoled').checked,
+  blackEdges: values(blackEdges),
   layers: [...named],
   shapes: [...shapes],
   strokes: { ...strokes },
@@ -121,6 +124,8 @@ function applyDesign(s) {
   applyMix(s);
   setValues(controls, s.terrain);
   setValues(fades, s.fades ?? fades.map((id) => $(id).defaultValue));
+  setValues(blackEdges, s.blackEdges ?? blackEdges.map((id) => $(id).defaultValue));
+  $('amoled').checked = !!s.amoled;
   for (const key of Object.keys(fadeColors)) fadeColors[key] = s.fadeColors?.[key] ?? 'neutral';
   $('edgeReach').disabled = +$('edgeFade').value === 0;
   shapes.clear();
@@ -276,6 +281,8 @@ async function readRecipe(value) {
       s.region >= presetCount ||
       !validValues(s.terrain, controls) ||
       (s.fades !== undefined && !validValues(s.fades, fades)) ||
+      (s.amoled !== undefined && typeof s.amoled !== 'boolean') ||
+      (s.blackEdges !== undefined && !validValues(s.blackEdges, blackEdges)) ||
       (s.fadeColors !== undefined &&
         !Object.keys(fadeColors).every((key) => {
           const color = s.fadeColors?.[key];
@@ -413,7 +420,33 @@ function fadeLayers(width, height, phone) {
         [0.46, 0],
       ],
     });
-  if (edge) {
+  if ($('amoled').checked) {
+    const [margin, top, bottom, left, right] = values(blackEdges);
+    // Keep a solid black rim, then sample smoothstep for the same curve in Canvas and SVG.
+    for (const vertical of [false, true]) {
+      const unit = Math.min(width, height) / (100 * (vertical ? height : width));
+      const side = (reach) => {
+        const stops = [[0, 1]];
+        const steps = reach ? 24 : 1;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          stops.push([(margin + reach * t) * unit, 1 - t * t * (3 - 2 * t)]);
+        }
+        return stops;
+      };
+      const start = side(vertical ? top : left);
+      const end = side(vertical ? bottom : right)
+        .reverse()
+        .map(([x, alpha]) => [1 - x, alpha]);
+      layers.push({
+        id: vertical ? 'edge-y' : 'edge-x',
+        color: '#000000',
+        vertical,
+        opacity: 1,
+        stops: start.concat(end),
+      });
+    }
+  } else if (edge) {
     const color = fadeColor(fadeColors.edge);
     for (const vertical of [false, true]) {
       const stop = depth / (vertical ? height : width);
@@ -453,6 +486,8 @@ function drawFades(canvas, phone) {
   ctx.restore();
 }
 function previewFades() {
+  $('blackEdges').hidden = !$('amoled').checked;
+  $('standardEdges').hidden = $('amoled').checked;
   for (const group of fadeGroups) {
     const choice = fadeColors[group.dataset.fade];
     for (const button of group.children) {
@@ -610,7 +645,19 @@ $('expandPhone').onclick = () => {
   $('fullPhone').onclose = () => enlarged.remove();
   $('fullPhone').showModal();
 };
-for (const id of fades) {
+$('amoled').onchange = () => {
+  previewFades();
+  if (mobile.matches && tab === 'phone' && $('amoled').checked) {
+    // Scroll only the controls. WebKit also moves the dialog header with scrollIntoView.
+    const body = $('labBody');
+    const top = $('amoledToggle').getBoundingClientRect().top - body.getBoundingClientRect().top;
+    body.scrollBy({
+      top: top - parseFloat(getComputedStyle(body).scrollPaddingTop),
+      behavior: motionOK.matches ? 'smooth' : 'instant',
+    });
+  }
+};
+for (const id of [...fades, ...blackEdges]) {
   $(id).oninput = () => {
     slider($(id));
     $('edgeReach').disabled = +$('edgeFade').value === 0;
