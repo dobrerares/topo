@@ -753,11 +753,6 @@ function openPicker(pane) {
 }
 $('region').onclick = () => openPicker('library');
 $('pickMap').onclick = () => openPicker('world');
-places.onclose = () => {
-  paneResize?.cancel();
-  searchId++;
-  locationJob?.abort();
-};
 document.querySelectorAll('[data-pane]').forEach((b) => (b.onclick = () => showPane(b.dataset.pane)));
 $('tryMap').onclick = () => {
   showPane('world');
@@ -851,7 +846,7 @@ function renderPlaces(rows, hint = '') {
       $('query').blur();
       if (preset != null) {
         choose(preset);
-        $('places').close();
+        dismiss(places);
         return;
       }
       center(lat, lon, name, km);
@@ -1057,7 +1052,7 @@ $('applyMap').onclick = async () => {
     r.thumb = thumbs.toDataURL();
     atlas[presetCount] = r;
     choose(presetCount);
-    $('places').close();
+    dismiss(places);
   } catch (error) {
     if (!job.signal.aborted || job.signal.reason === 'timeout')
       notice(
@@ -1295,15 +1290,33 @@ $('shuffle').onclick = () => {
   choose(other(region, presetCount));
 };
 $('about').onclick = () => $('info').showModal();
+async function dismiss(d, result = '') {
+  if (!d.open || d.inert) return;
+  if (d === places) {
+    searchId++;
+    locationJob?.abort();
+  }
+  // Keep the dialog in the top layer until its exit finishes, including in WebKit.
+  d.inert = true;
+  const exits = d.getAnimations().filter((a) => ['transform', 'opacity'].includes(a.transitionProperty));
+  if (exits.length) await Promise.allSettled(exits.map((a) => a.finished));
+  if (d === places) paneResize?.cancel();
+  d.close(result);
+  d.inert = false;
+}
 document.querySelectorAll('dialog').forEach((d) => {
-  d.querySelectorAll('.close').forEach((b) => (b.onclick = () => d.close()));
+  d.querySelectorAll('.close').forEach((b) => (b.onclick = () => dismiss(d)));
+  d.oncancel = (e) => {
+    e.preventDefault();
+    dismiss(d);
+  };
   d.onclick = (e) => {
     const box = d.getBoundingClientRect();
     if (
       e.target === d &&
       (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
     )
-      d.close();
+      dismiss(d);
   };
 });
 const optionsDialog = $('options'),
@@ -1326,8 +1339,8 @@ for (const field of [$('km'), $('resolution')])
       b.value = value;
       b.setAttribute('aria-pressed', +field.value === value);
       b.innerHTML = `${icon(symbol)}${label}<small>${detail}</small>${icon('check')}`;
-      b.onclick = () => {
-        optionsDialog.close();
+      b.onclick = async () => {
+        await dismiss(optionsDialog);
         field.value = value;
         field.onchange();
         if (label === 'Custom') $('cw').focus();
@@ -1370,7 +1383,7 @@ function colorButton(button, label, index) {
   button.onclick = () => {
     const original = button.value;
     $('paintTitle').textContent = label;
-    $('previous').firstChild.style.background = original;
+    $('previous').firstElementChild.style.background = original;
     let s, v;
     function preview(hex, typing = false) {
       show(hex);
@@ -1386,7 +1399,7 @@ function colorButton(button, label, index) {
         'aria-label',
         `Saturation ${Math.round(s * 100)}%, brightness ${Math.round(v * 100)}%. Use arrow keys to adjust.`,
       );
-      $('previous').lastChild.style.background = hex;
+      $('previous').lastElementChild.style.background = hex;
       if (!typing) code.value = hex.toUpperCase();
     }
     function read(hex, typing = false) {
@@ -1459,7 +1472,7 @@ function colorButton(button, label, index) {
       if (paint.returnValue !== 'apply') preview(original);
     };
     $('applyColor').onclick = () => {
-      if (code.reportValidity()) paint.close('apply');
+      if (code.reportValidity()) dismiss(paint, 'apply');
     };
     hue.value = 205;
     read(original);
@@ -1813,7 +1826,7 @@ async function init() {
     b.innerHTML = `<img class="thumb" alt="" src="${r.thumb}"><span>${r.name}<small>${r.place}</small></span>${icon('check')}`;
     b.onclick = () => {
       choose(i);
-      $('places').close();
+      dismiss(places);
     };
     $('regions').append(b);
     if (i === 0) {

@@ -212,7 +212,6 @@ canvas.dragging {
 dialog {
   background: var(--card);
   border: 1px solid #ffffff26;
-  backdrop-filter: blur(30px);
   border-radius: 22px;
   box-shadow: 0 16px 56px #03061445;
   color: var(--text);
@@ -429,8 +428,7 @@ dialog {
   scrollbar-width: thin;
 }
 dialog::backdrop {
-  background: #0408118c;
-  backdrop-filter: blur(6px);
+  background: #040811a6;
 }
 dialog h2 {
   font-size: 20px;
@@ -446,15 +444,15 @@ dialog h2 {
   padding: 20px;
 }
 #colors::backdrop {
-  backdrop-filter: none;
   background: transparent;
 }
 #colors .subtle {
   font-size: 12px;
 }
 @media (min-width: 761px) {
-  body:has(#colors[open]) .panel {
+  body:has(#colors[open]:not([inert])) .panel {
     visibility: hidden;
+    opacity: 0;
   }
 }
 @media (max-width: 760px) {
@@ -1078,14 +1076,14 @@ a {
 }
 #labels::backdrop {
   background: transparent;
-  backdrop-filter: none;
 }
 #labels .subtle {
   font-size: 12px;
 }
 @media (min-width: 761px) {
-  body:has(#labels[open]) .panel {
+  body:has(#labels[open]:not([inert])) .panel {
     visibility: hidden;
+    opacity: 0;
   }
 }
 @media (max-width: 760px) {
@@ -1133,13 +1131,8 @@ a {
 @media (prefers-reduced-motion: no-preference) {
   dialog {
     --start: translateY(36px) scale(0.92);
-    opacity: 0;
-    transform: var(--start);
-    transition:
-      transform 0.2s ease-in,
-      opacity 0.18s ease,
-      overlay 0.2s allow-discrete,
-      display 0.2s allow-discrete;
+    --enter: 0.39s;
+    --exit: 0.24s;
   }
   dialog.drawer {
     --start: translateX(76px) scale(0.975);
@@ -1150,16 +1143,6 @@ a {
   #options {
     --start: translateY(12px) scale(0.86);
   }
-  @keyframes reveal {
-    from {
-      opacity: 0;
-      transform: var(--start);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
   @keyframes veil {
     from {
       opacity: 0;
@@ -1169,32 +1152,43 @@ a {
     }
   }
   dialog[open] {
-    opacity: 1;
-    transform: none;
-    transition: none;
-    animation: reveal 0.39s var(--ease);
-  }
-  dialog::backdrop {
-    opacity: 0;
     transition:
-      opacity 0.2s,
-      overlay 0.2s allow-discrete,
-      display 0.2s allow-discrete;
+      transform var(--enter) var(--ease),
+      opacity 0.24s ease,
+      visibility 0.24s;
   }
   dialog[open]::backdrop {
-    opacity: 1;
-    animation: veil 0.28s ease;
+    transition: opacity 0.22s ease;
+  }
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+      transform: var(--start);
+    }
+    dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+  dialog[open][inert] {
+    opacity: 0;
+    transform: var(--start);
+    transition: transform var(--exit) cubic-bezier(.4, 0, .6, 1), opacity var(--exit) ease;
+  }
+  dialog[open][inert]::backdrop {
+    opacity: 0;
+  }
+  @media (min-width: 761px) {
+    .panel {
+      transition: opacity 0.24s ease, visibility 0.24s;
+    }
   }
   @media (max-width: 760px) {
     dialog.drawer,
     dialog#options,
     dialog#paint {
       --start: translateY(100%);
-      transition-timing-function: ease-in;
-    }
-    dialog.drawer[open],
-    #options[open] {
-      animation-duration: 0.43s;
+      --enter: 0.43s;
+      --exit: 0.3s;
     }
   }
   @keyframes enter {
@@ -1610,10 +1604,12 @@ a {
   .drawer .body {
     padding-bottom: 18px;
   }
-  body:has(.drawer[open]) .location {
+  body:has(.drawer[open]:not([inert])) .location {
     visibility: hidden;
+    opacity: 0;
   }
   .location {
+    transition: opacity 0.24s ease, visibility 0.24s;
     text-shadow: 0 1px 6px #051426b0;
   }
   .overlay {
@@ -1752,7 +1748,6 @@ a {
 }
 #options::backdrop {
   background: #04091142;
-  backdrop-filter: none;
 }
 #options > .row {
   padding: 17px 20px 10px;
@@ -1802,10 +1797,10 @@ a {
 }
 #paint::backdrop {
   background: transparent;
-  backdrop-filter: none;
 }
-body:has(#paint[open]) :is(#colors, #labels, .panel) {
+body:has(#paint[open]:not([inert])) :is(#colors, #labels, .panel) {
   visibility: hidden;
+  opacity: 0;
 }
 .colorline {
   width: 100%;
@@ -1960,7 +1955,6 @@ body:has(#paint[open]) :is(#colors, #labels, .panel) {
   }
   #options::backdrop {
     background: #04091188;
-    backdrop-filter: blur(4px);
   }
 }
 @media (max-width: 354px) {
@@ -2101,15 +2095,9 @@ body:has(#paint[open]) :is(#colors, #labels, .panel) {
   dialog details[open] p {
     animation: enter 0.33s 0.08s var(--ease) both;
   }
-  body:has(#paint[open]) :is(#colors, #labels) {
-    opacity: 0;
-    transition:
-      opacity 0.24s ease,
-      visibility 0.24s;
-  }
   @media (max-width: 760px) {
-    body:has(#paint[open]) .panel {
-      transition: visibility 0s 0.35s;
+    main:not(.dragging) .panel {
+      transition: transform 0.36s var(--ease), opacity 0.24s ease, visibility 0.24s;
     }
   }
   .field svg,
@@ -2175,9 +2163,6 @@ body:has(#paint[open]) :is(#colors, #labels, .panel) {
 }
 
 /* Overlay the scroll indicator without reserving space or intercepting touch scrolling. */
-dialog {
-  backdrop-filter: none;
-}
 .drawer .body {
   margin-top: 6px;
   mask-image: linear-gradient(transparent, #000 12px);
