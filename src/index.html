@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Topo · Topographic wallpaper studio</title>
+  </head>
+  <body>
+    <main>
+      <div class="art">
+        <canvas
+          id="map"
+          aria-label="Terrain. Drag or use arrow keys to pan, plus and minus to zoom."
+          tabindex="0"
+        ></canvas>
+        <div class="overlay"></div>
+        <div class="brand">
+          <svg viewBox="0 0 52 52" aria-hidden="true">
+            <path id="ring" d="M5 23C8 15 9 7 19 4S34 6 40 14S51 25 48 34S36 44 28 47S8 51 5 42S2 31 5 23Z" />
+            <use href="#ring" transform="translate(4.9 5.5) scale(.79)" />
+            <use href="#ring" transform="translate(9.9 10.8) scale(.58)" />
+            <use href="#ring" transform="translate(15 16.1) scale(.37)" />
+            <use href="#ring" transform="translate(20.3 21.5) scale(.16)" /></svg
+          >Topo
+        </div>
+        <button
+          id="about"
+          class="square"
+          data-icon="info"
+          aria-label="About Topo"
+          title="About Topo"
+        ></button>
+        <div class="location">
+          <h1 id="name"></h1>
+          <p><span data-icon="target"></span><span id="coords"></span></p>
+        </div>
+        <div class="tools glass">
+          <button id="minus" data-icon="minus" aria-label="Zoom out" title="Zoom out"></button
+          ><output id="zoom"></output
+          ><button id="plus" data-icon="plus" aria-label="Zoom in" title="Zoom in"></button><i></i
+          ><button
+            data-icon="expand"
+            id="preview"
+            title="Preview export"
+            aria-label="Preview export"
+          ></button>
+        </div>
+      </div>
+      <aside class="panel" aria-label="Wallpaper settings">
+        <div id="sheetBar">
+          <button id="sheetToggle" aria-controls="settings" aria-expanded="true" data-icon="down">
+            Customize
+          </button>
+        </div>
+        <div class="inner" id="settings">
+          <section>
+            <div class="row">
+              <h2>Region</h2>
+              <button class="subtle" id="pickMap" data-icon="pin">Map</button
+              ><button class="subtle" id="shuffle" data-icon="shuffle" title="Random region and colors">
+                Shuffle
+              </button>
+            </div>
+            <button class="field" id="region" aria-haspopup="dialog">
+              <img id="thumb" class="thumb" alt="" /><span
+                ><span id="current"></span><small id="country"></small></span
+              ><span data-icon="down"></span>
+            </button>
+          </section>
+          <section>
+            <div class="row">
+              <h2>Color palette</h2>
+              <button class="subtle" id="edit" data-icon="pen">Edit colors</button>
+            </div>
+            <div id="palettes"></div>
+          </section>
+          <section>
+            <div class="row">
+              <h2>Terrain</h2>
+              <button class="subtle" id="reset" data-icon="undo" title="Reset terrain, zoom and position">
+                Reset
+              </button>
+            </div>
+            <label class="slider" for="density"
+              ><span class="row">Contour density<output id="densityVal"></output></span
+              ><input id="density" type="range" min="5" max="100" value="52"
+            /></label>
+            <label class="slider" for="weight"
+              ><span class="row">Line weight<output id="weightVal"></output></span
+              ><input id="weight" type="range" min="0" max="3" step="0.1" value="1.0"
+            /></label>
+            <label class="slider" for="shade"
+              ><span class="row">Hillshade<output id="shadeVal"></output></span
+              ><input id="shade" type="range" min="0" max="100" value="65"
+            /></label>
+            <button id="labelsButton" class="row" aria-haspopup="dialog">
+              <span data-icon="type">Map labels</span><span id="layersState">Off</span
+              ><span data-icon="down"></span>
+            </button>
+            <div id="layerStatus" role="status" hidden></div>
+          </section>
+          <section>
+            <div class="row">
+              <h2>Resolution</h2>
+              <button class="subtle" id="view" data-icon="eye">Preview</button>
+            </div>
+            <button class="field size" id="resolution" value="0" aria-haspopup="dialog">
+              <span id="device"></span><span id="format"></span><span id="dims"></span
+              ><span data-icon="down"></span>
+            </button>
+            <div id="custom" hidden>
+              <input
+                id="cw"
+                aria-label="Width in pixels"
+                type="number"
+                min="320"
+                max="5120"
+                value="2560"
+              />×<input
+                id="ch"
+                aria-label="Height in pixels"
+                type="number"
+                min="320"
+                max="5120"
+                value="1600"
+              />px
+            </div>
+            <div id="exports">
+              <button class="primary" id="download" data-icon="download"><span>Download </span>PNG</button
+              ><button
+                class="primary"
+                id="vector"
+                aria-label="Download SVG"
+                title="Download editable SVG"
+                hidden
+              >
+                SVG
+              </button>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </main>
+    <dialog id="places" aria-labelledby="regionHeading">
+      <header>
+        <div class="row">
+          <h2 id="regionHeading">Choose a region</h2>
+          <button class="square close" aria-label="Close regions" data-icon="x"></button>
+        </div>
+        <div class="segments">
+          <button data-pane="library">Presets</button><button data-pane="world">Map</button
+          ><button data-pane="saved">Saved</button>
+        </div>
+      </header>
+      <div id="placeBody">
+        <div id="library">
+          <input type="search" id="search" placeholder="Filter presets" aria-label="Filter presets" />
+          <div id="regions"></div>
+          <p id="empty" hidden>No matching preset. <button id="tryMap">Search the map</button></p>
+        </div>
+        <div id="world" hidden>
+          <form id="find" class="row">
+            <input
+              type="search"
+              id="query"
+              placeholder="Place or lat, lon"
+              aria-label="Place, address or coordinates"
+              maxlength="180"
+              required
+            /><button class="square" data-icon="search" aria-label="Search map"></button
+            ><button
+              type="button"
+              class="square"
+              data-icon="target"
+              id="gps"
+              aria-label="My location"
+              title="My location"
+            ></button>
+          </form>
+          <div class="resultBox"><div id="results" aria-live="polite"></div></div>
+          <div id="picker" aria-label="Move the map or click to center your wallpaper">
+            <div id="extent"></div>
+            <div id="aim"></div>
+          </div>
+          <div class="row mapMeta">
+            <span id="point"></span><button class="subtle" id="fit">Fit area</button>
+          </div>
+          <div class="row">
+            <input
+              id="titleInput"
+              maxlength="40"
+              autocomplete="off"
+              aria-label="Location name"
+              placeholder="Location name"
+            /><button id="km" value="20" aria-haspopup="dialog" aria-label="Coverage in kilometres">
+              <span id="distance">20 km</span><span data-icon="down"></span>
+            </button>
+          </div>
+          <div id="message" role="status"></div>
+          <div class="row action">
+            <button id="bookmark" data-icon="star" aria-label="Save location" title="Save location"></button
+            ><button id="applyMap" class="primary">Use this area</button>
+          </div>
+          <small
+            >GeoNames · Photon · Open-Meteo · Mapzen<br /><a
+              target="_blank"
+              rel="noopener"
+              href="https://www.openstreetmap.org/copyright"
+              >© OpenStreetMap contributors</a
+            ></small
+          >
+        </div>
+        <div id="saved" hidden>
+          <div id="pins"></div>
+          <p id="storage"></p>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="colors" class="drawer" aria-label="Edit colors">
+      <div class="row">
+        <h2>Edit colors</h2>
+        <button class="square close" aria-label="Close colors" data-icon="x"></button>
+      </div>
+      <div class="body">
+        <div class="segments">
+          <button data-style="gradient">Gradient</button><button data-style="bands">Bands</button
+          ><button data-style="flat">Flat</button>
+        </div>
+        <div id="stops"></div>
+        <label class="slider" for="mid"
+          ><span class="row">Midpoint<output id="midVal"></output></span
+          ><input id="mid" type="range" min="5" max="95" value="63"
+        /></label>
+        <label class="slider" for="bands"
+          ><span class="row">Color bands<output id="bandsVal"></output></span
+          ><input id="bands" type="range" min="2" max="24" value="7"
+        /></label>
+        <label class="slider" for="opacity"
+          ><span class="row">Line opacity<output id="opacityVal"></output></span
+          ><input id="opacity" type="range" min="0" max="100" value="100"
+        /></label>
+        <label class="slider" for="grain"
+          ><span class="row">Grain<output id="grainVal"></output></span
+          ><input id="grain" type="range" min="0" max="100" value="25"
+        /></label>
+        <div class="row" style="margin-top: 22px">
+          <button class="subtle" id="reverse" data-icon="swap">Reverse elevations</button
+          ><button class="subtle" id="restore" data-icon="undo">Restore palette</button>
+        </div>
+      </div>
+      <div class="foot"><button class="primary close">Done</button></div>
+    </dialog>
+    <dialog id="labels" class="drawer" aria-label="Map labels">
+      <div class="row">
+        <h2>Map labels</h2>
+        <button class="square close" aria-label="Close labels" data-icon="x"></button>
+      </div>
+      <div class="body">
+        <div id="categories"></div>
+        <button class="colorline" id="textColor" value="#ffffff" aria-haspopup="dialog"></button>
+        <label class="slider" for="typeSize"
+          ><span class="row">Text size<output id="typeSizeVal"></output></span
+          ><input id="typeSize" type="range" min="65" max="170" step="5" value="100"
+        /></label>
+        <label class="slider" for="frequency"
+          ><span class="row">Label density<output id="frequencyVal"></output></span
+          ><input id="frequency" type="range" min="5" max="100" step="5" value="45"
+        /></label>
+        <p id="labelHint" role="status"></p>
+        <div class="row">
+          <small
+            ><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
+              >© OpenStreetMap contributors</a
+            ></small
+          ><button class="subtle" id="clearLayers">Clear all</button>
+        </div>
+      </div>
+      <div class="foot"><button class="primary close">Done</button></div>
+    </dialog>
+    <dialog id="options" aria-labelledby="optionHeading">
+      <div class="row">
+        <h2 id="optionHeading"></h2>
+        <button class="square close" aria-label="Close options" data-icon="x"></button>
+      </div>
+      <div id="optionList"></div>
+    </dialog>
+    <dialog id="paint" class="drawer" aria-labelledby="paintTitle">
+      <div class="row">
+        <h2 id="paintTitle"></h2>
+        <button class="square close" aria-label="Cancel color change" data-icon="x"></button>
+      </div>
+      <div class="body">
+        <div
+          id="spectrum"
+          role="group"
+          tabindex="0"
+          aria-label="Saturation and brightness. Use arrow keys to adjust."
+        >
+          <span></span>
+        </div>
+        <input type="range" id="hue" min="0" max="360" aria-label="Hue" />
+        <div class="row" id="mix">
+          <button id="previous" aria-label="Restore previous color" title="Restore previous color">
+            <i></i><i></i></button
+          ><label for="code">HEX</label
+          ><input
+            id="code"
+            maxlength="7"
+            spellcheck="false"
+            autocomplete="off"
+            aria-label="Hex color"
+            required
+            pattern="#?[a-fA-F0-9]{6}"
+            title="Use six hex digits, for example #E5FCFF"
+          />
+        </div>
+        <div class="row" id="samples"></div>
+      </div>
+      <div class="foot"><button class="primary" id="applyColor">Apply color</button></div>
+    </dialog>
+
+    <dialog id="crop">
+      <header>
+        <h2 id="outputSize"></h2>
+        <button class="square close" aria-label="Close preview" data-icon="x"></button>
+      </header>
+      <canvas id="frame" tabindex="0" aria-label="Export preview. Drag or use arrow keys to pan."></canvas>
+      <footer>
+        <label><input type="checkbox" id="caption" />Region title</label
+        ><button class="primary" data-icon="download" id="save">Download PNG</button>
+      </footer>
+    </dialog>
+    <dialog id="info">
+      <div id="infoBody">
+        <div class="row">
+          <h2>Topo</h2>
+          <button class="square close" aria-label="Close information" data-icon="x"></button>
+        </div>
+        <p>
+          Drag the terrain to move it. Use + and − to zoom, or pinch with two fingers. Shuffle pairs a preset
+          with a new palette. Reset restores the terrain and framing.
+        </p>
+        <p>
+          Map lets you search or enter decimal coordinates. The highlighted box shows your crop. Change the
+          distance to set its longest side, then select Use this area. Save a pin with the star.
+        </p>
+        <p>
+          Choose Map labels to add nearby names. Preview shows the final crop and can add a separate region
+          title with reference coordinates. Terrain and names are approximate, for art rather than navigation.
+        </p>
+        <details>
+          <summary style="margin-top: 16px; cursor: pointer">Online features and privacy</summary>
+          <p>
+            Presets and built-in suggestions work offline. Submitting a place name also searches Photon, then
+            Open-Meteo if needed. Custom areas need internet: OpenStreetMap and Mapzen receive tile requests,
+            and Private.coffee’s Overpass service receives the selected area for map labels. GPS is optional.
+            Saved pins stay in this browser.
+          </p>
+          <p>
+            City index adapted from
+            <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> (names and
+            coordinates),
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a
+            >. Additional geocoding by
+            <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
+          </p>
+        </details>
+        <details>
+          <summary style="margin-top: 16px; cursor: pointer">Map and type credits</summary>
+          <p>
+            Map and label data ©
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
+              >OpenStreetMap contributors</a
+            >. The extracted label database is included in this page under the Open Database License (ODbL).
+            Map powered by Leaflet. Overview: Natural Earth.
+          </p>
+          <p>
+            Mapzen Terrain Tiles via AWS Open Data. Europe terrain data produced using Copernicus data and
+            information funded by the European Union, EU-DEM layers. Norway terrain data © Kartverket. United
+            Kingdom terrain data © Environment Agency copyright and/or database right 2015. New Zealand
+            terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand (All rights
+            reserved). United States 3DEP and global GMTED2010 and SRTM terrain data courtesy of the U.S.
+            Geological Survey. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric
+            Administration. ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
+            funded under National Science Foundation awards 1043681, 1559691, and 1542736. Australia terrain
+            data © Commonwealth of Australia (Geoscience Australia) 2017. Austria terrain data © offene Daten
+            Österreichs – Digitales Geländemodell (DGM) Österreich. Canada terrain data contains information
+            licensed under the Open Government Licence – Canada. Mexico terrain data source: INEGI,
+            Continental relief, 2016.
+          </p>
+          <p>DM Sans and Instrument Serif, SIL Open Font License 1.1.</p>
+        </details>
+      </div>
+    </dialog>
+  </body>
+</html>
