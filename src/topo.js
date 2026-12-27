@@ -52,6 +52,16 @@ const formats = [
   ['Tablet', 2048, 2732],
   ['Square', 2160, 2160],
   ['Custom', 2560, 1600],
+  // Append to preserve the format IDs in existing design links.
+  ['iPhone 17 / 17 Pro / 16 Pro', 1206, 2622, 'island'],
+  ['iPhone 17 Pro Max / 16 Pro Max', 1320, 2868, 'island'],
+  ['iPhone 15 / 16', 1179, 2556, 'island'],
+  ['iPhone 15 Plus', 1290, 2796, 'island'],
+  ['iPhone 13 / 14', 1170, 2532, 'notch'],
+  ['Galaxy S25 / A55', 1080, 2340, 'galaxy'],
+  ['Galaxy S25+ / S25 Ultra', 1440, 3120, 'galaxy'],
+  ['Pixel 9 Pro', 1280, 2856, 'pixel'],
+  ['Pixel 9 Pro XL', 1344, 2992, 'pixel'],
 ];
 let region = 0,
   palette = 0,
@@ -1322,10 +1332,11 @@ document.querySelectorAll('dialog').forEach((d) => {
 });
 const optionsDialog = $('options'),
   list = $('optionList');
-for (const field of [$('km'), $('resolution')])
+for (const field of [$('km'), $('resolution'), $('phoneModel')])
   field.onclick = () => {
     const distance = field.id === 'km';
-    $('optionHeading').textContent = distance ? 'Map coverage' : 'Resolution';
+    const phones = field.id === 'phoneModel';
+    $('optionHeading').textContent = distance ? 'Map coverage' : phones ? 'Phone model' : 'Resolution';
     list.replaceChildren();
     const rows = distance
       ? kmOptions.map((k) => [k + ' km', k, k < 10 ? 'Local' : k <= 40 ? 'Area' : 'Region', 'target'])
@@ -1336,10 +1347,13 @@ for (const field of [$('km'), $('resolution')])
           title === 'Custom' ? 'pen' : h > w ? 'phone' : 'desktop',
         ]);
     for (const [label, value, detail, symbol] of rows) {
+      const model = !distance && formats[value][3];
+      if (phones && !model) continue;
       const b = document.createElement('button');
       b.value = value;
       b.setAttribute('aria-pressed', +field.value === value);
-      b.innerHTML = `${icon(symbol)}${label}<small>${detail}</small>${icon('check')}`;
+      if (model) b.className = 'model';
+      b.innerHTML = `${icon(symbol)}<span>${label}</span><small>${detail}</small>${icon('check')}`;
       b.onclick = async () => {
         await dismiss(optionsDialog);
         field.value = value;
@@ -1485,10 +1499,12 @@ function colorButton(button, label, index) {
 colorButton($('textColor'), 'Label color');
 
 function size() {
-  return $('custom').hidden ? formats[+$('resolution').value].slice(1) : [+$('cw').value, +$('ch').value];
+  return $('custom').hidden ? formats[+$('resolution').value].slice(1, 3) : [+$('cw').value, +$('ch').value];
 }
 function format() {
-  const [title] = formats[+$('resolution').value];
+  const [title, , , model] = formats[+$('resolution').value];
+  $('phoneModel').value = model ? $('resolution').value : formats.findIndex((entry) => entry[3]);
+  $('resolution').classList.toggle('model', !!model);
   $('custom').hidden = title !== 'Custom';
   const [w, h] = size();
   $('format').textContent = title;

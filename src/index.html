@@ -162,10 +162,26 @@
               <input type="range" min="0" max="100" id="split" value="46" aria-label="Comparison divider" />
             </div>
           </div>
-          <div id="handset" hidden>
-            <canvas id="phoneArt" aria-label="Phone wallpaper"></canvas>
-            <div id="clock"><small>Monday, April 19</small>9:41</div>
-          </div>
+          <button id="expandPhone" aria-label="Enlarge phone preview" aria-haspopup="dialog" hidden>
+            <span class="handset">
+              <span class="frame" aria-hidden="true"></span>
+              <canvas aria-label="Phone wallpaper"></canvas>
+              <span class="lockUI" aria-hidden="true">
+                <svg class="statusIcons" viewBox="0 0 72 15">
+                  <path d="M2 13v-2m4 2V8m4 5V5m4 8V2" stroke-width="3" />
+                  <path d="M22 5q8-7 16 0m-13 3q5-4.5 10 0m-7 3q2-2 4 0m-2 2h.1" stroke-width="2.2" />
+                  <rect x="45" y="1.5" width="23" height="12" rx="3" opacity=".7" />
+                  <path d="M71 6v3" /><rect x="47" y="3.5" width="17" height="8" rx="1.5" stroke="none" fill="currentColor" />
+                </svg>
+                <span class="clock"><small></small><time></time></span>
+                <span class="shortcuts">
+                  <svg viewBox="0 0 24 24"><path d="M6 3h12v3l-3 4v10H9V10L6 6zM6 6h12m-6 7v2" /></svg>
+                  <svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2z" /><circle cx="12" cy="13" r="4" /></svg>
+                </span>
+              </span>
+            </span>
+            <span data-icon="expand"></span>
+          </button>
           <span id="stageCaption"></span>
         </div>
         <div id="labControls">
@@ -202,15 +218,26 @@
             <p id="compareName"></p>
           </div>
           <div id="devices" hidden>
-            <h3>Matching wallpapers</h3>
-            <label class="toggle"
-              >Preview lock screen<input id="showClock" type="checkbox" role="switch" checked
-            /></label>
-            <label for="quiet" class="row">Clock fade <output id="quietVal"></output></label>
-            <input type="range" min="0" max="100" id="quiet" value="58" />
-            <p>The fade is part of the phone wallpaper. The clock is only a guide.</p>
-            <button data-export="phone" data-icon="download">Phone PNG <small>1290 × 2796</small></button>
-            <button data-export="desktop" data-icon="download">Desktop PNG <small>3840 × 2160</small></button>
+            <div class="segments" role="group" aria-label="Wallpaper crop">
+              <button data-device="phone" data-icon="phone" aria-pressed="true">Phone</button>
+              <button data-device="desktop" data-icon="desktop" aria-pressed="false">Desktop</button>
+            </div>
+            <div id="phoneSettings">
+              <button class="field" id="phoneModel" aria-haspopup="dialog">
+                <span data-icon="phone"></span><span><small>Phone model</small><span id="modelName"></span></span>
+                <span data-icon="down"></span>
+              </button>
+              <h3>Lock screen</h3>
+              <div class="segments" role="group" aria-label="Clock style">
+                <button data-clock="classic" aria-pressed="true">Classic</button>
+                <button data-clock="stacked" aria-pressed="false">Stacked</button>
+                <button data-clock="off" aria-pressed="false">Off</button>
+              </div>
+              <label for="quiet" class="row">Clock fade <output id="quietVal"></output></label>
+              <input type="range" min="0" max="100" id="quiet" value="58" />
+              <p>The PNG includes the fade. The clock and icons are preview only.</p>
+            </div>
+            <p id="desktopNote" hidden>The same map center and colors in a wider 16:9 crop, without the phone fade.</p>
           </div>
           <div id="print" hidden>
             <h3>Framed map</h3>
@@ -223,8 +250,14 @@
         </div>
       </div>
       <footer class="row">
-        <span id="labPlace"></span><button class="close" data-icon="pen">Back to editor</button>
+        <span id="labPlace"></span>
+        <button class="close" data-icon="pen">Back to editor</button>
+        <button data-export="phone" data-icon="download">Phone PNG <small id="phoneSize"></small></button>
+        <button data-export="desktop" data-icon="download" hidden>Desktop PNG <small>3840 × 2160</small></button>
       </footer>
+    </dialog>
+    <dialog id="fullPhone" aria-label="Full-size phone preview">
+      <button class="close" data-icon="x">Done</button>
     </dialog>
     <dialog id="sharing" aria-labelledby="shareTitle">
       <div class="row">

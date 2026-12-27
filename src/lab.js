@@ -1,9 +1,12 @@
 const lab = $('lab'),
   study = $('study'),
-  stage = $('stage');
+  stage = $('stage'),
+  handset = stage.querySelector('.handset'),
+  phoneArt = handset.querySelector('canvas');
 const timeline = [];
 let cursor = -1,
-  tab = 'mixes',
+  tab = 'devices',
+  device = 'phone',
   compareIndex = 2,
   charcoal = false,
   ready = false;
@@ -309,17 +312,25 @@ function previewLab(animate = false) {
     study.after(old);
     old.animate({ opacity: [1, 0] }, { duration: 360, easing: 'ease' }).onfinish = () => old.remove();
   }
-  const scale = Math.min(2, devicePixelRatio);
-  const w = Math.round(study.clientWidth * scale),
-    h = Math.round(study.clientHeight * scale);
-  if (!w || !h) return;
+  const phone = tab === 'devices' && device === 'phone';
+  $('artboard').hidden = phone;
+  $('expandPhone').hidden = !phone;
   if (tab === 'print') deviceArt(study, 'poster', 800, 1000);
-  else if (tab === 'devices') {
-    deviceArt(study, 'desktop', 1152, 648);
-    deviceArt($('phoneArt'), 'phone', 430, 932);
-  } else draw(study, w, h);
+  else if (phone) {
+    const [name, width, height, frame] = formats[+$('phoneModel').value];
+    $('modelName').textContent = name;
+    $('phoneSize').textContent = `${width} × ${height}`;
+    handset.style.aspectRatio = `${width} / ${height}`;
+    handset.dataset.frame = frame;
+    $('expandPhone').style.setProperty('--glow', colors[1]);
+    draw(phoneArt, width, height, grid, false, $('caption').checked);
+  } else if (tab === 'devices') deviceArt(study, 'desktop', 1536, 864);
+  else {
+    const scale = Math.min(2, devicePixelRatio);
+    draw(study, Math.round(study.clientWidth * scale), Math.round(study.clientHeight * scale));
+  }
   if (tab === 'compare') {
-    draw($('reference'), w, h, grid, false, false, palettes[compareIndex].slice(1));
+    draw($('reference'), study.width, study.height, grid, false, false, palettes[compareIndex].slice(1));
     $('compareName').textContent = 'Reference: ' + palettes[compareIndex][0];
     [...$('references').children].forEach((b, i) => b.setAttribute('aria-pressed', i === compareIndex));
   }
@@ -346,7 +357,9 @@ function showTab(key) {
   }
   $('labBody').scrollTop = 0;
   $('wipe').hidden = key !== 'compare';
-  $('handset').hidden = key !== 'devices';
+  for (const b of lab.querySelectorAll('footer [data-export]'))
+    b.hidden = key !== 'devices' || b.dataset.export !== device;
+  updateClock();
   $('exportNote').textContent = '';
   previewLab();
   if (motionOK.matches) stage.animate({ opacity: [0.55, 1] }, { duration: 280 });
@@ -362,13 +375,69 @@ for (const [i, button] of [...$('palettes').children].entries()) {
 }
 $('split').oninput = () => $('wipe').style.setProperty('--split', $('split').value + '%');
 $('split').oninput();
+const dimensions = {
+  get phone() {
+    return formats[+$('phoneModel').value].slice(1, 3);
+  },
+  desktop: [3840, 2160],
+  poster: [2400, 3000],
+};
+$('phoneModel').onchange = () => {
+  $('resolution').value = $('phoneModel').value;
+  format();
+  $('exportNote').textContent = '';
+  recordDesign();
+};
+const deviceButtons = lab.querySelectorAll('[data-device]');
+for (const button of deviceButtons)
+  button.onclick = () => {
+    if (device === button.dataset.device) return;
+    device = button.dataset.device;
+    for (const b of deviceButtons) b.setAttribute('aria-pressed', b === button);
+    $('phoneSettings').hidden = device !== 'phone';
+    $('desktopNote').hidden = device === 'phone';
+    showTab('devices');
+  };
+let clockTimer;
+function updateClock() {
+  clearTimeout(clockTimer);
+  if (!lab.open || tab !== 'devices' || device !== 'phone') return;
+  const now = new Date();
+  const time = now.toTimeString().slice(0, 5);
+  const date = now.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+  for (const ui of document.querySelectorAll('.lockUI')) {
+    ui.querySelector('time').textContent = ui.dataset.styleClock === 'stacked' ? time.replace(':', '\n') : time;
+    ui.querySelector('small').textContent = date;
+  }
+  clockTimer = setTimeout(updateClock, 60000 - (now.getTime() % 60000));
+}
+lab.onclose = () => clearTimeout(clockTimer);
+const clocks = lab.querySelectorAll('[data-clock]');
+for (const button of clocks)
+  button.onclick = () => {
+    for (const b of clocks) b.setAttribute('aria-pressed', b === button);
+    handset.querySelector('.lockUI').dataset.styleClock = button.dataset.clock;
+    updateClock();
+    if (motionOK.matches) handset.querySelector('.clock').animate({ opacity: [0.3, 1] }, { duration: 220 });
+  };
+$('expandPhone').onclick = () => {
+  // Leave the small phone visible through both backdrop transitions.
+  const enlarged = handset.cloneNode(true);
+  enlarged.querySelector('canvas').getContext('2d').drawImage(phoneArt, 0, 0);
+  $('fullPhone').prepend(enlarged);
+  $('fullPhone').onclose = () => enlarged.remove();
+  $('fullPhone').showModal();
+};
 $('quiet').oninput = () => {
   slider($('quiet'));
   $('quietVal').value += '%';
-  deviceArt($('phoneArt'), 'phone', 430, 932);
+  handset.style.setProperty('--fade', $('quiet').value / 100);
 };
-$('quietVal').value = $('quiet').value + '%';
-$('showClock').onchange = () => ($('clock').hidden = !$('showClock').checked);
+$('quiet').oninput();
 $('posterName').oninput = () => previewLab();
 $('black').onclick = $('paper').onclick = (e) => {
   charcoal = e.currentTarget === $('black');
@@ -385,7 +454,6 @@ for (const b of lab.querySelectorAll('[data-export]'))
       return;
     }
     const kind = b.dataset.export;
-    const dimensions = { phone: [1290, 2796], desktop: [3840, 2160], poster: [2400, 3000] };
     const canvas = document.createElement('canvas'),
       a = document.createElement('a');
     busy = b.disabled = true;
@@ -393,7 +461,7 @@ for (const b of lab.querySelectorAll('[data-export]'))
     try {
       await document.fonts.ready;
       deviceArt(canvas, kind, ...dimensions[kind]);
-      a.download = `Topo-${atlas[region].name}-${kind}.png`;
+      a.download = `Topo-${atlas[region].name}-${kind}-${canvas.width}x${canvas.height}.png`;
       a.href = URL.createObjectURL(await new Promise((resolve) => canvas.toBlob(resolve)));
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -408,9 +476,11 @@ for (const b of lab.querySelectorAll('[data-export]'))
 $('openLab').onclick = () => {
   recordDesign();
   lab.showModal();
-  showTab('mixes');
+  showTab(tab);
 };
-new ResizeObserver(() => previewLab()).observe(stage);
+new ResizeObserver(() => {
+  if (tab === 'mixes' || tab === 'compare') previewLab();
+}).observe(stage);
 init().then(() => {
   ready = true;
   $('openLab').disabled = false;
