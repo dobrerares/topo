@@ -7,11 +7,11 @@ const timeline = [];
 let cursor = -1,
   tab = 'devices',
   device = 'phone',
-  compareIndex = 2,
   charcoal = false,
   ready = false;
 const channels = ['mid', 'bands', 'opacity', 'grain'];
 const controls = ['density', 'weight', 'shade', 'typeSize', 'frequency'];
+const fades = ['quiet', 'edgeFade', 'edgeReach'];
 const values = (ids) => ids.map((id) => +$(id).value);
 const mix = () => ({ palette, colors: [...colors], style, tones: values(channels) });
 const snapshot = () => ({
@@ -21,7 +21,9 @@ const snapshot = () => ({
   cy,
   zoom,
   terrain: values(controls),
+  fades: values(fades),
   layers: [...enabled],
+  font: labelFont,
   ink: $('textColor').value,
   format: +$('resolution').value,
   size: size(),
@@ -69,9 +71,11 @@ function applyMix(m) {
 function applyDesign(s) {
   applyMix(s);
   setValues(controls, s.terrain);
+  setValues(fades, s.fades ?? fades.map((id) => $(id).defaultValue));
   enabled.clear();
   for (const key of s.layers) enabled.add(key);
   for (const key of Object.keys(groups)) $('show-' + key).checked = enabled.has(key);
+  selectFont(s.font ?? 'sans');
   $('textColor').value = s.ink;
   colorButton($('textColor'), 'Label color');
   $('resolution').value = s.format;
@@ -215,6 +219,8 @@ function readRecipe(value) {
       s.region < 0 ||
       s.region >= presetCount ||
       !validValues(s.terrain, controls) ||
+      (s.fades !== undefined && !validValues(s.fades, fades)) ||
+      (s.font !== undefined && (typeof s.font !== 'string' || !Object.hasOwn(labelFonts, s.font))) ||
       !isHex(s.ink) ||
       !Array.isArray(s.layers) ||
       !s.layers.every((k) => typeof k === 'string' && Object.hasOwn(groups, k)) ||
@@ -264,6 +270,60 @@ $('loadDesign').onclick = () => {
   else $('shareStatus').textContent = 'Use a valid Topo Lab link or code.';
 };
 
+// Measure reach against the short edge so all four sides fade over the same distance.
+function fadeLayers(width, height, phone) {
+  const [clock, edge, reach] = values(fades);
+  const depth = (Math.min(width, height) * reach) / 100;
+  const layers = [];
+  if (phone && clock)
+    layers.push({
+      id: 'clock',
+      vertical: true,
+      opacity: clock / 100,
+      stops: [
+        [0, 1],
+        [0.46, 0],
+      ],
+    });
+  if (edge) {
+    for (const vertical of [false, true]) {
+      const stop = depth / (vertical ? height : width);
+      layers.push({
+        id: vertical ? 'edge-y' : 'edge-x',
+        vertical,
+        opacity: edge / 100,
+        stops: [
+          [0, 1],
+          [stop / 2, 0.35],
+          [stop, 0],
+          [1 - stop, 0],
+          [1 - stop / 2, 0.35],
+          [1, 1],
+        ],
+      });
+    }
+  }
+  return layers;
+}
+function drawFades(canvas, phone) {
+  const ctx = canvas.getContext('2d');
+  const { width, height } = canvas;
+  ctx.save();
+  for (const { vertical, opacity, stops } of fadeLayers(width, height, phone)) {
+    const fade = ctx.createLinearGradient(0, 0, vertical ? 0 : width, vertical ? height : 0);
+    for (const [offset, alpha] of stops) fade.addColorStop(offset, `rgba(5,11,20,${alpha})`);
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.restore();
+}
+function previewFades() {
+  const phone = device === 'phone';
+  const layer = phone ? handset.querySelector('.fadeLayer') : $('desktopFade');
+  layer.getContext('2d').clearRect(0, 0, layer.width, layer.height);
+  drawFades(layer, phone);
+}
 function deviceArt(canvas, kind, width, height) {
   if (kind === 'poster') {
     canvas.width = width;
@@ -284,17 +344,7 @@ function deviceArt(canvas, kind, width, height) {
     return;
   }
   draw(canvas, width, height, grid, false, $('caption').checked);
-  if (kind === 'phone') {
-    const ctx = canvas.getContext('2d'),
-      fade = ctx.createLinearGradient(0, 0, 0, height * 0.46);
-    fade.addColorStop(0, '#050b14');
-    fade.addColorStop(1, '#050b1400');
-    ctx.save();
-    ctx.globalAlpha = $('quiet').value / 100;
-    ctx.fillStyle = fade;
-    ctx.fillRect(0, 0, width, height);
-    ctx.restore();
-  }
+  drawFades(canvas, kind === 'phone');
 }
 function previewLab(animate = false) {
   if (!lab.open) return;
@@ -322,18 +372,16 @@ function previewLab(animate = false) {
     $('phoneSize').textContent = `${width} × ${height}`;
     handset.style.aspectRatio = `${width} / ${height}`;
     handset.dataset.frame = frame;
+    const layer = handset.querySelector('.fadeLayer');
+    layer.height = Math.round((layer.width * height) / width);
     $('expandPhone').style.setProperty('--glow', colors[1]);
     draw(phoneArt, width, height, grid, false, $('caption').checked);
-  } else if (tab === 'devices') deviceArt(study, 'desktop', 1536, 864);
+  } else if (tab === 'devices') draw(study, 1536, 864, grid, false, $('caption').checked);
   else {
     const scale = Math.min(2, devicePixelRatio);
     draw(study, Math.round(study.clientWidth * scale), Math.round(study.clientHeight * scale));
   }
-  if (tab === 'compare') {
-    draw($('reference'), study.width, study.height, grid, false, false, palettes[compareIndex].slice(1));
-    $('compareName').textContent = 'Reference: ' + palettes[compareIndex][0];
-    [...$('references').children].forEach((b, i) => b.setAttribute('aria-pressed', i === compareIndex));
-  }
+  if (tab === 'devices') previewFades();
   colors.forEach((hex, i) => {
     const chip = $('chips').children[i] || $('chips').appendChild(document.createElement('span'));
     chip.textContent = hex.toUpperCase();
@@ -356,7 +404,6 @@ function showTab(key) {
     $(b.dataset.lab).hidden = !selected;
   }
   $('labBody').scrollTop = 0;
-  $('wipe').hidden = key !== 'compare';
   for (const b of lab.querySelectorAll('footer [data-export]'))
     b.hidden = key !== 'devices' || b.dataset.export !== device;
   updateClock();
@@ -365,16 +412,6 @@ function showTab(key) {
   if (motionOK.matches) stage.animate({ opacity: [0.55, 1] }, { duration: 280 });
 }
 for (const b of lab.querySelectorAll('[data-lab]')) b.onclick = () => showTab(b.dataset.lab);
-for (const [i, button] of [...$('palettes').children].entries()) {
-  const b = button.cloneNode(true);
-  b.onclick = () => {
-    compareIndex = i;
-    previewLab();
-  };
-  $('references').append(b);
-}
-$('split').oninput = () => $('wipe').style.setProperty('--split', $('split').value + '%');
-$('split').oninput();
 const dimensions = {
   get phone() {
     return formats[+$('phoneModel').value].slice(1, 3);
@@ -394,7 +431,7 @@ for (const button of deviceButtons)
     if (device === button.dataset.device) return;
     device = button.dataset.device;
     for (const b of deviceButtons) b.setAttribute('aria-pressed', b === button);
-    $('phoneSettings').hidden = device !== 'phone';
+    $('phoneSettings').hidden = $('phoneNote').hidden = device !== 'phone';
     $('desktopNote').hidden = device === 'phone';
     showTab('devices');
   };
@@ -410,7 +447,8 @@ function updateClock() {
     day: 'numeric',
   });
   for (const ui of document.querySelectorAll('.lockUI')) {
-    ui.querySelector('time').textContent = ui.dataset.styleClock === 'stacked' ? time.replace(':', '\n') : time;
+    ui.querySelector('time').textContent =
+      ui.dataset.styleClock === 'stacked' ? time.replace(':', '\n') : time;
     ui.querySelector('small').textContent = date;
   }
   clockTimer = setTimeout(updateClock, 60000 - (now.getTime() % 60000));
@@ -428,16 +466,21 @@ $('expandPhone').onclick = () => {
   // Leave the small phone visible through both backdrop transitions.
   const enlarged = handset.cloneNode(true);
   enlarged.querySelector('canvas').getContext('2d').drawImage(phoneArt, 0, 0);
+  drawFades(enlarged.querySelector('.fadeLayer'), true);
   $('fullPhone').prepend(enlarged);
   $('fullPhone').onclose = () => enlarged.remove();
   $('fullPhone').showModal();
 };
-$('quiet').oninput = () => {
-  slider($('quiet'));
-  $('quietVal').value += '%';
-  handset.style.setProperty('--fade', $('quiet').value / 100);
-};
-$('quiet').oninput();
+for (const id of fades) {
+  $(id).oninput = () => {
+    slider($(id));
+    $(id + 'Val').value += '%';
+    $('edgeReach').disabled = +$('edgeFade').value === 0;
+    $('exportNote').textContent = '';
+    if (lab.open && tab === 'devices') previewFades();
+  };
+  $(id).oninput();
+}
 $('posterName').oninput = () => previewLab();
 $('black').onclick = $('paper').onclick = (e) => {
   charcoal = e.currentTarget === $('black');
@@ -479,11 +522,11 @@ $('openLab').onclick = () => {
   showTab(tab);
 };
 new ResizeObserver(() => {
-  if (tab === 'mixes' || tab === 'compare') previewLab();
+  if (tab === 'mixes') previewLab();
 }).observe(stage);
 init().then(() => {
   ready = true;
   $('openLab').disabled = false;
   if (location.hash) readRecipe(location.hash);
-  $('openLab').click();
+  recordDesign();
 });

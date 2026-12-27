@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>Topo Lab · Wallpaper experiments</title>
+    <title>Topo · Topographic wallpaper studio</title>
   </head>
   <body>
     <main>
@@ -54,7 +54,7 @@
         </div>
         <div class="inner" id="settings">
           <button id="openLab" data-icon="star" aria-haspopup="dialog" disabled>
-            Topo Lab <span>Palettes &amp; previews</span>
+            Topo Lab <span>Devices &amp; palettes</span>
           </button>
           <section>
             <div class="row">
@@ -103,14 +103,19 @@
             <div id="layerStatus" role="status" hidden></div>
           </section>
           <section>
-            <div class="row">
-              <h2>Resolution</h2>
-              <button class="subtle" id="view" data-icon="eye">Preview</button>
+            <div id="quickSize">
+              <button class="field size" id="resolution" value="0" aria-haspopup="dialog" title="Resolution">
+                <span id="device"></span><span id="format"></span><span id="dims"></span
+                ><span data-icon="down"></span>
+              </button>
+              <button
+                class="square"
+                id="view"
+                data-icon="eye"
+                title="Preview export"
+                aria-label="Preview export"
+              ></button>
             </div>
-            <button class="field size" id="resolution" value="0" aria-haspopup="dialog">
-              <span id="device"></span><span id="format"></span><span id="dims"></span
-              ><span data-icon="down"></span>
-            </button>
             <div id="custom" hidden>
               <input
                 id="cw"
@@ -156,27 +161,28 @@
         <div id="stage">
           <div id="artboard">
             <canvas id="study" aria-label="Current design"></canvas>
-            <div id="wipe" hidden>
-              <canvas id="reference" aria-label="Reference palette"></canvas>
-              <b aria-hidden="true">↔</b>
-              <input type="range" min="0" max="100" id="split" value="46" aria-label="Comparison divider" />
-            </div>
+            <canvas id="desktopFade" class="fadeLayer" width="960" height="540" aria-hidden="true"></canvas>
           </div>
           <button id="expandPhone" aria-label="Enlarge phone preview" aria-haspopup="dialog" hidden>
             <span class="handset">
               <span class="frame" aria-hidden="true"></span>
               <canvas aria-label="Phone wallpaper"></canvas>
+              <canvas class="fadeLayer" width="480" aria-hidden="true"></canvas>
               <span class="lockUI" aria-hidden="true">
                 <svg class="statusIcons" viewBox="0 0 72 15">
                   <path d="M2 13v-2m4 2V8m4 5V5m4 8V2" stroke-width="3" />
                   <path d="M22 5q8-7 16 0m-13 3q5-4.5 10 0m-7 3q2-2 4 0m-2 2h.1" stroke-width="2.2" />
                   <rect x="45" y="1.5" width="23" height="12" rx="3" opacity=".7" />
-                  <path d="M71 6v3" /><rect x="47" y="3.5" width="17" height="8" rx="1.5" stroke="none" fill="currentColor" />
+                  <path d="M71 6v3" />
+                  <rect x="47" y="3.5" width="17" height="8" rx="1.5" stroke="none" fill="currentColor" />
                 </svg>
                 <span class="clock"><small></small><time></time></span>
                 <span class="shortcuts">
                   <svg viewBox="0 0 24 24"><path d="M6 3h12v3l-3 4v10H9V10L6 6zM6 6h12m-6 7v2" /></svg>
-                  <svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2z" /><circle cx="12" cy="13" r="4" /></svg>
+                  <svg viewBox="0 0 24 24">
+                    <path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
                 </span>
               </span>
             </span>
@@ -186,8 +192,9 @@
         </div>
         <div id="labControls">
           <nav class="segments" aria-label="Experiments">
-            <button data-lab="mixes">Palettes</button><button data-lab="compare">Compare</button>
-            <button data-lab="devices">Devices</button><button data-lab="print">Print</button>
+            <button data-lab="mixes">Palettes</button>
+            <button data-lab="devices">Devices</button>
+            <button data-lab="print">Print</button>
           </nav>
           <div id="mixes">
             <div class="row">
@@ -209,14 +216,6 @@
             <div id="favorites"></div>
             <p role="status" id="mixNote"></p>
           </div>
-          <div id="compare" hidden>
-            <h3>Compare palettes</h3>
-            <p>
-              Drag the divider. The left side uses the reference colors, the right side keeps your design.
-            </p>
-            <div id="references"></div>
-            <p id="compareName"></p>
-          </div>
           <div id="devices" hidden>
             <div class="segments" role="group" aria-label="Wallpaper crop">
               <button data-device="phone" data-icon="phone" aria-pressed="true">Phone</button>
@@ -224,7 +223,8 @@
             </div>
             <div id="phoneSettings">
               <button class="field" id="phoneModel" aria-haspopup="dialog">
-                <span data-icon="phone"></span><span><small>Phone model</small><span id="modelName"></span></span>
+                <span data-icon="phone"></span
+                ><span><small>Phone model</small><span id="modelName"></span></span>
                 <span data-icon="down"></span>
               </button>
               <h3>Lock screen</h3>
@@ -235,9 +235,13 @@
               </div>
               <label for="quiet" class="row">Clock fade <output id="quietVal"></output></label>
               <input type="range" min="0" max="100" id="quiet" value="58" />
-              <p>The PNG includes the fade. The clock and icons are preview only.</p>
             </div>
-            <p id="desktopNote" hidden>The same map center and colors in a wider 16:9 crop, without the phone fade.</p>
+            <label for="edgeFade" class="row">Edge fade <output id="edgeFadeVal"></output></label>
+            <input type="range" min="0" max="100" id="edgeFade" value="0" />
+            <label for="edgeReach" class="row">Fade reach <output id="edgeReachVal"></output></label>
+            <input type="range" min="5" max="50" id="edgeReach" value="25" />
+            <p id="phoneNote">The PNG includes both fades. The clock and icons are preview only.</p>
+            <p id="desktopNote" hidden>The 4K PNG includes the edge fade on all four sides.</p>
           </div>
           <div id="print" hidden>
             <h3>Framed map</h3>
@@ -253,7 +257,9 @@
         <span id="labPlace"></span>
         <button class="close" data-icon="pen">Back to editor</button>
         <button data-export="phone" data-icon="download">Phone PNG <small id="phoneSize"></small></button>
-        <button data-export="desktop" data-icon="download" hidden>Desktop PNG <small>3840 × 2160</small></button>
+        <button data-export="desktop" data-icon="download" hidden>
+          Desktop PNG <small>3840 × 2160</small>
+        </button>
       </footer>
     </dialog>
     <dialog id="fullPhone" aria-label="Full-size phone preview">
@@ -385,6 +391,11 @@
       </div>
       <div class="body">
         <div id="categories"></div>
+        <div class="segments" role="group" id="labelFonts" aria-label="Label font">
+          <button data-font="sans" aria-pressed="true">Sans</button>
+          <button data-font="serif" aria-pressed="false">Serif</button>
+          <button data-font="mono" aria-pressed="false">Mono</button>
+        </div>
         <button class="colorline" id="textColor" value="#ffffff" aria-haspopup="dialog"></button>
         <label class="slider" for="typeSize"
           ><span class="row">Text size<output id="typeSizeVal"></output></span
@@ -452,10 +463,12 @@
         <h2 id="outputSize"></h2>
         <button class="square close" aria-label="Close preview" data-icon="x"></button>
       </header>
-      <canvas id="frame" tabindex="0" aria-label="Export preview. Drag or use arrow keys to pan."></canvas>
+      <div id="cropArt">
+        <canvas id="frame" tabindex="0" aria-label="Export preview. Drag or use arrow keys to pan."></canvas>
+      </div>
       <footer>
-        <label><input type="checkbox" id="caption" />Region title</label
-        ><button class="primary" data-icon="download" id="save">Download PNG</button>
+        <label class="toggle">Region title<input type="checkbox" role="switch" id="caption" /></label>
+        <button class="primary" data-icon="download" id="save">Download PNG</button>
       </footer>
     </dialog>
     <dialog id="info">
@@ -499,8 +512,10 @@
             Map and label data ©
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
               >OpenStreetMap contributors</a
-            >. The extracted label database is included in this page under the Open Database License (ODbL).
-            Map powered by Leaflet. Overview: Natural Earth.
+            >. Preset ski runs via
+            <a href="https://openskimap.org/" target="_blank" rel="noopener">OpenSkiMap</a>. The extracted
+            labels and ski paths are included under the Open Database License (ODbL). Map powered by Leaflet.
+            Overview: Natural Earth.
           </p>
           <p>
             Mapzen Terrain Tiles via AWS Open Data. Europe terrain data produced using Copernicus data and

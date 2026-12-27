@@ -54,7 +54,7 @@ const formats = [
   ['Custom', 2560, 1600],
   // Append to preserve the format IDs in existing design links.
   ['iPhone 17 / 17 Pro / 16 Pro', 1206, 2622, 'island'],
-  ['iPhone 17 Pro Max / 16 Pro Max', 1320, 2868, 'island'],
+  ['iPhone 18 Pro Max / 17 Pro Max / 16 Pro Max', 1320, 2868, 'island'],
   ['iPhone 15 / 16', 1179, 2556, 'island'],
   ['iPhone 15 Plus', 1290, 2796, 'island'],
   ['iPhone 13 / 14', 1170, 2532, 'notch'],
@@ -125,7 +125,7 @@ try {
 function cubic(a, b, c, d, t) {
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
-function draw(canvas, w, h, field = grid, thumb = false, caption = false, stops = colors) {
+function draw(canvas, w, h, field = grid, thumb = false, caption = false) {
   if (!field) return;
   const ctx = canvas.getContext('2d', { alpha: false });
   if (canvas.width !== w || canvas.height !== h) {
@@ -137,7 +137,7 @@ function draw(canvas, w, h, field = grid, thumb = false, caption = false, stops 
     step = (n - 5) / (long * (thumb ? 1.2 : zoom)),
     x0 = 2 + (thumb ? 0.5 : cx) * (n - 5) - (w * step) / 2,
     y0 = 2 + (thumb ? 0.5 : cy) * (n - 5) - (h * step) / 2;
-  const [table, ink] = ramp(thumb ? palettes[0].slice(1) : stops, thumb ? 0.63 : $('mid').value / 100);
+  const [table, ink] = ramp(thumb ? palettes[0].slice(1) : colors, thumb ? 0.63 : $('mid').value / 100);
   const smooth = thumb || style === 'gradient',
     flat = !thumb && style === 'flat',
     bands = +$('bands').value - 1,
@@ -279,7 +279,7 @@ function redraw(fast = false) {
     c = preview ? $('frame') : $('map');
   if (preview) {
     const [w, h] = size(),
-      f = Math.min((innerWidth * 0.92) / w, (innerHeight - 150) / h);
+      f = Math.min($('cropArt').clientWidth / w, $('cropArt').clientHeight / h);
     c.style.width = w * f + 'px';
     c.style.height = h * f + 'px';
   }
@@ -294,6 +294,7 @@ function redraw(fast = false) {
     false,
     preview && $('caption').checked,
   );
+  if (preview) drawFades(c, !!formats[+$('resolution').value][3]);
 }
 function update(fast = false) {
   clearTimeout(settle);
@@ -1033,7 +1034,10 @@ async function terrain(r, signal) {
   for (let i = 0; i < samples.length; i++) {
     const u = 256 * (x - left + ((i % 320) / 319) * span * n) - 0.5;
     const v = 256 * (y - top + (Math.floor(i / 320) / 319) * span * n) - 0.5;
-    const col = Math.floor(u), row = Math.floor(v), dx = u - col, dy = v - row;
+    const col = Math.floor(u),
+      row = Math.floor(v),
+      dx = u - col,
+      dy = v - row;
     const north = elevation(col, row) * (1 - dx) + elevation(col + 1, row) * dx;
     const south = elevation(col, row + 1) * (1 - dx) + elevation(col + 1, row + 1) * dx;
     const h = north * (1 - dy) + south * dy;
@@ -1090,6 +1094,15 @@ const groups = {
   ski: 'Ski runs',
 };
 const enabled = new Set();
+const labelFonts = { sans: 'DM, sans-serif', serif: 'Instrument, serif', mono: 'monospace' };
+let labelFont = 'sans';
+function selectFont(font) {
+  labelFont = font;
+  for (const button of $('labelFonts').children)
+    button.setAttribute('aria-pressed', button.dataset.font === font);
+  update();
+}
+for (const button of $('labelFonts').children) button.onclick = () => selectFont(button.dataset.font);
 Object.assign(icons, {
   water: 'M2 8q3 3 6 0t6 0t7 0M2 13q3 3 6 0t6 0t7 0M2 18q3 3 6 0t6 0t7 0',
   landmark: 'M3 9h18L12 3ZM6 12v6m6-6v6m6-6v6M3 21h18',
@@ -1113,7 +1126,9 @@ $('labelsButton').onclick = () => {
 };
 $('clearLayers').onclick = () => {
   enabled.clear();
-  document.querySelectorAll('.toggle input').forEach((el) => (el.checked = false));
+  $('categories')
+    .querySelectorAll('input')
+    .forEach((el) => (el.checked = false));
   syncLabels();
 };
 async function fetchLabels(r) {
@@ -1126,8 +1141,9 @@ async function fetchLabels(r) {
   const detail =
     r.km > 40
       ? ''
-      : `nwr[natural~"^(water|glacier|bay|beach)$"][name];node[waterway=waterfall][name];nwr[tourism~"^(attraction|viewpoint|museum|alpine_hut|camp_site)$"][name];nwr[historic~"^(castle|monument|ruins)$"][name];way[highway~"^(motorway|trunk|primary|secondary|tertiary|path|footway)$"][name];way[aerialway][name];way["piste:type"=downhill][~"^(piste:)?name$"~"."];relation["piste:type"=downhill][~"^(piste:)?name$"~"."];`;
-  const query = `[out:json][timeout:18][bbox:${box}];(node[natural=peak][name];node[place~"${detail ? '^(city|town|village|hamlet)$' : '^(town|city)$'}"][name];${detail});out center 4500;`;
+      : `nwr[natural~"^(water|glacier|bay|beach)$"][name];node[waterway=waterfall][name];nwr[tourism~"^(attraction|viewpoint|museum|alpine_hut|camp_site)$"][name];nwr[historic~"^(castle|monument|ruins)$"][name];way[highway~"^(motorway|trunk|primary|secondary|tertiary|path|footway)$"][name];way[aerialway][name];`;
+  const pistes = detail ? 'way["piste:type"=downhill][area!=yes];out geom 2500;' : '';
+  const query = `[out:json][timeout:18][bbox:${box}];(node[natural=peak][name];node[place~"${detail ? '^(city|town|village|hamlet)$' : '^(town|city)$'}"][name];${detail});out center 4500;${pistes}`;
   const res = await fetch(
     'https://overpass.private.coffee/api/interpreter?data=' + encodeURIComponent(query),
     { signal: AbortSignal.timeout(24000) },
@@ -1139,9 +1155,14 @@ async function fetchLabels(r) {
     .map((e) => {
       const t = e.tags,
         pt = e.center || e;
-      const kind = t['piste:type']
-        ? 'ski'
-        : t.natural === 'peak'
+      if (t['piste:type'] === 'downhill' && e.geometry?.length > 1)
+        return [
+          'ski',
+          t['piste:name'] || t.name || t.ref || '',
+          e.geometry.map(({ lat, lon }) => [lat, lon]),
+        ];
+      const kind =
+        t.natural === 'peak'
           ? 'peak'
           : t.place
             ? 'town'
@@ -1156,7 +1177,7 @@ async function fetchLabels(r) {
                   : 'landmark';
       return [kind, t['piste:name'] || t.name, pt.lat, pt.lon];
     })
-    .filter((f) => f[1]);
+    .filter((f) => f[0] === 'ski' || f[1]);
 }
 function syncLabels() {
   const r = atlas[region],
@@ -1182,7 +1203,7 @@ function syncLabels() {
         : r.km > 40
           ? 'Above 40 km, only peaks and towns are available.'
           : !r.labels.some((f) => enabled.has(f[0]))
-            ? 'No names in this area for these layers.'
+            ? 'No features in this area for these layers.'
             : '';
   $('labelHint').textContent =
     status ||
@@ -1203,19 +1224,38 @@ function syncLabels() {
   $('vector').disabled = $('download').disabled = $('save').disabled = on && !!r.loading;
   update();
 }
-function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText) {
+function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorRuns) {
   const r = atlas[region];
   if (!enabled.size || !r.labels) return;
   const base = worldPoint(r.lat, r.lon),
+    runs = [],
     points = [];
-  for (const [key, name, lat, lon] of r.labels) {
-    if (!enabled.has(key)) continue;
+  function project(lat, lon) {
     const delta = worldPoint(lat, lon).subtract(base);
     delta.x -= Math.round(delta.x);
-    const x = (319 * (0.5 + delta.x / r.span) - x0) / step,
-      y = (319 * (0.5 + delta.y / r.span) - y0) / step;
-    if (x > 0 && y > 0 && x < w && y < h)
-      points.push({ x, y, name, key, d: Math.hypot(x - w / 2, y - h / 2) });
+    return [(319 * (0.5 + delta.x / r.span) - x0) / step, (319 * (0.5 + delta.y / r.span) - y0) / step];
+  }
+  const inside = ([x, y]) => x > 0 && y > 0 && x < w && y < h;
+  for (const [key, name, location, lon] of r.labels) {
+    if (!enabled.has(key)) continue;
+    let anchor;
+    if (key === 'ski') {
+      // Each way is independent. Never join nearby pistes or draw a line between label centers.
+      const path = location.map(([lat, lng]) => project(lat, lng));
+      if (
+        path.every(([x]) => x < 0) ||
+        path.every(([x]) => x > w) ||
+        path.every(([, y]) => y < 0) ||
+        path.every(([, y]) => y > h)
+      )
+        continue;
+      runs.push(path);
+      const visible = path.filter(inside);
+      anchor = visible[Math.floor(visible.length / 2)];
+    } else anchor = project(location, lon);
+    if (!name || !anchor || !inside(anchor)) continue;
+    const [x, y] = anchor;
+    points.push({ x, y, name, key, d: Math.hypot(x - w / 2, y - h / 2) });
   }
   points.sort((a, b) => a.d - b.d);
   const main = ctx.canvas === $('map'),
@@ -1231,12 +1271,34 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText) {
     .match(/../g)
     .map((x) => parseInt(x, 16));
   ctx.save();
-  ctx.font = `600 ${em}px DM, sans-serif`;
+  ctx.font = `600 ${em}px ${labelFonts[labelFont]}`;
   ctx.fillStyle = color;
   ctx.strokeStyle = a * 0.3 + b * 0.59 + c * 0.11 > 135 ? '#04131fe0' : '#fffffff0';
   ctx.lineWidth = em * 0.24;
   ctx.lineJoin = 'round';
   ctx.textBaseline = 'middle';
+  if (runs.length) {
+    const strokes = [
+      [ctx.strokeStyle, em * 0.25],
+      [color, em * 0.12],
+    ];
+    if (vectorRuns) vectorRuns(runs, strokes);
+    else {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (const path of runs) {
+        ctx.moveTo(...path[0]);
+        for (let i = 1; i < path.length; i++) ctx.lineTo(...path[i]);
+      }
+      for (const [stroke, width] of strokes) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
   const order = [...enabled];
   const blocked = main
     ? [...document.querySelectorAll('.brand,#about,.location,.tools,.panel')].map((el) =>
@@ -1268,21 +1330,23 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText) {
       continue;
     names.add(name);
     boxes.push({ left, right, y });
-    if (vectorText) vectorText(name, start, y, em, [key, x]);
+    vectorText?.(name, start, y, em, key === 'ski' ? null : [key, x]);
     ctx.strokeText(name, start, y);
     ctx.fillText(name, start, y);
-    ctx.beginPath();
-    if (key === 'peak') {
-      ctx.moveTo(x, y - em * 0.36);
-      ctx.lineTo(x - em * 0.32, y + em * 0.22);
-      ctx.lineTo(x + em * 0.32, y + em * 0.22);
-      ctx.closePath();
-    } else ctx.arc(x, y, em * 0.21, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fill();
+    if (key !== 'ski') {
+      ctx.beginPath();
+      if (key === 'peak') {
+        ctx.moveTo(x, y - em * 0.36);
+        ctx.lineTo(x - em * 0.32, y + em * 0.22);
+        ctx.lineTo(x + em * 0.32, y + em * 0.22);
+        ctx.closePath();
+      } else ctx.arc(x, y, em * 0.21, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fill();
+    }
     if (names.size >= limit) break;
   }
-  if (names.size) {
+  if (names.size || runs.length) {
     const fs = unit * 0.009;
     ctx.font = `500 ${fs}px DM, sans-serif`;
     ctx.textAlign = 'right';
@@ -1349,6 +1413,7 @@ for (const field of [$('km'), $('resolution'), $('phoneModel')])
     for (const [label, value, detail, symbol] of rows) {
       const model = !distance && formats[value][3];
       if (phones && !model) continue;
+      if (model && !phones && value !== +field.value) continue;
       const b = document.createElement('button');
       b.value = value;
       b.setAttribute('aria-pressed', +field.value === value);
@@ -1361,6 +1426,17 @@ for (const field of [$('km'), $('resolution'), $('phoneModel')])
         if (label === 'Custom') $('cw').focus();
       };
       list.append(b);
+    }
+    if (field.id === 'resolution') {
+      const devices = document.createElement('button');
+      devices.innerHTML = `${icon('phone')}<span>Phone models</span><small>Topo Lab</small>${icon('expand')}`;
+      devices.onclick = async () => {
+        await dismiss(optionsDialog);
+        lab.querySelector('[data-device=phone]').click();
+        tab = 'devices';
+        $('openLab').click();
+      };
+      list.append(devices);
     }
     const rect = field.getBoundingClientRect();
     optionsDialog.style.setProperty('--right', Math.max(12, innerWidth - rect.right - 8) + 'px');
@@ -1503,11 +1579,12 @@ function size() {
 }
 function format() {
   const [title, , , model] = formats[+$('resolution').value];
-  $('phoneModel').value = model ? $('resolution').value : formats.findIndex((entry) => entry[3]);
-  $('resolution').classList.toggle('model', !!model);
+  if (model || !$('phoneModel').value)
+    $('phoneModel').value = model ? $('resolution').value : formats.findIndex((entry) => entry[3]);
   $('custom').hidden = title !== 'Custom';
   const [w, h] = size();
-  $('format').textContent = title;
+  $('format').textContent = model ? 'Phone' : title.replace('Desktop ', '');
+  $('resolution').title = model ? title : 'Resolution';
   $('device').innerHTML = icon(h > w ? 'phone' : 'desktop');
   $('dims').textContent = `${w} × ${h}`;
 }
@@ -1618,13 +1695,18 @@ function svgArtwork(w, h, caption) {
     }
   }
   const ctx = document.createElement('canvas').getContext('2d');
+  if (enabled.size || caption) {
+    const fonts = [...document.querySelector('style').sheet.cssRules].filter(
+      (rule) => rule.type === CSSRule.FONT_FACE_RULE,
+    );
+    add(svg, 'style', {}, fonts.map((rule) => rule.cssText).join('\n'));
+  }
   const labels = add(svg, 'g', {
     id: 'labels',
-    'font-family': 'DM Sans, sans-serif',
     'paint-order': 'stroke',
     'stroke-linejoin': 'round',
   });
-  drawLabels(ctx, w, h, x0, y0, step, caption, (name, x, y, size, marker, credit) => {
+  function vectorText(name, x, y, size, marker, credit) {
     const attrs = { fill: ctx.fillStyle, stroke: ctx.strokeStyle, 'stroke-width': ctx.lineWidth };
     const t = add(
       labels,
@@ -1634,6 +1716,7 @@ function svgArtwork(w, h, caption) {
         x,
         y,
         'font-size': size,
+        'font-family': labelFonts[credit ? 'sans' : labelFont],
         'font-weight': credit ? 500 : 600,
         'dominant-baseline': credit ? 'auto' : 'central',
         'text-anchor': credit ? 'end' : 'start',
@@ -1651,6 +1734,13 @@ function svgArtwork(w, h, caption) {
         });
       else add(labels, 'circle', { ...attrs, cx: m, cy: y, r: size * 0.21 });
     }
+  }
+  drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, (runs, strokes) => {
+    const group = add(labels, 'g', { id: 'ski-runs', fill: 'none', 'stroke-linecap': 'round' });
+    const d = runs
+      .map((path) => 'M' + path.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' '))
+      .join('');
+    for (const [stroke, width] of strokes) add(group, 'path', { d, stroke, 'stroke-width': width });
   });
   if (caption) {
     const unit = Math.min(w, h),
@@ -1676,6 +1766,12 @@ function svgArtwork(w, h, caption) {
       );
     }
   }
+  for (const { id, vertical, stops, opacity } of fadeLayers(w, h, !!formats[+$('resolution').value][3])) {
+    const gradient = add(svg, 'linearGradient', { id, x2: vertical ? 0 : 1, y2: vertical ? 1 : 0 });
+    for (const [offset, alpha] of stops)
+      add(gradient, 'stop', { offset, 'stop-color': '#050b14', 'stop-opacity': alpha });
+    add(svg, 'rect', { width: w, height: h, fill: `url(#${id})`, opacity });
+  }
   return new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
 }
 
@@ -1700,7 +1796,7 @@ $('vector').onclick =
         let blob;
         if (vector) blob = svgArtwork(w, h, $('caption').checked);
         else {
-          draw(c, w, h, grid, false, $('caption').checked);
+          deviceArt(c, formats[+$('resolution').value][3] ? 'phone' : 'desktop', w, h);
           blob = await new Promise((res) => c.toBlob(res, 'image/png'));
           if (!blob) throw Error('PNG encoding failed');
         }
@@ -1736,7 +1832,7 @@ function setSheet(open) {
 }
 function layout() {
   setSheet(true);
-  (mobile.matches ? bar : $('settings').lastElementChild).append($('exports'));
+  (mobile.matches ? bar : $('settings').parentElement).append($('exports'));
 }
 mobile.onchange = layout;
 layout();
