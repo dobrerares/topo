@@ -151,6 +151,7 @@ function syncRoute() {
     localRoute.line = projectRoute(localRoute, area);
   }
   $('routeDetails').hidden = !localRoute;
+  $('routeButton').classList.toggle('active', routeVisible());
   $('routeOpen').querySelector('span').textContent = localRoute ? 'Replace GPX file' : 'Choose GPX file';
   $('routeState').textContent = !localRoute
     ? 'Import'
@@ -159,8 +160,14 @@ function syncRoute() {
       : routeVisible()
         ? localRoute.distance
         : 'Hidden';
-  $('routeFit').disabled = !routeVisible();
+  const suggested = !localRoute?.line && localRoute?.match >= 0 && $('routeShow').checked;
+  $('routeFit').disabled = !routeVisible() && !suggested;
+  $('routeFit').querySelector('span').textContent = suggested
+    ? `Load ${atlas[localRoute.match].name}`
+    : 'Fit route to crop';
   if (!localRoute) $('routeHint').textContent = '';
+  else if (suggested)
+    $('routeHint').textContent = 'This track fits another preset. Load its map from Topo to fit your route.';
   else if (!localRoute.line)
     $('routeHint').textContent =
       'Route outside this region. Choose an area covering the whole route in Region → Map. Custom terrain needs internet. Topo won’t send your GPX or its bounds.';
@@ -199,8 +206,16 @@ function initRoutes() {
       }
       syncRoute();
       if (!route.line) {
-        const match = atlas.slice(0, presetCount).findIndex((r) => projectRoute(route, r));
-        if (match >= 0) choose(match);
+        route.match = atlas.slice(0, presetCount).findIndex((r) => projectRoute(route, r));
+        if (route.match >= 0) {
+          // A request for one preset could reveal the approximate location of a private track.
+          const preset = atlas[route.match];
+          if (preset.features && (!preset.field || (enabled.size && !preset.loaded))) syncRoute();
+          else {
+            await loadPreset(route.match);
+            if (localRoute === route && dialog.open) choose(route.match);
+          }
+        }
       }
       update();
     } catch (error) {
@@ -218,7 +233,10 @@ function initRoutes() {
     open.focus();
     update();
   };
-  $('routeFit').onclick = fitRoute;
+  $('routeFit').onclick = () => {
+    if (routeVisible()) fitRoute();
+    else selectPreset(localRoute.match);
+  };
   $('routeShow').onchange = () => {
     syncRoute();
     if (routeVisible()) fitRoute();
@@ -251,7 +269,7 @@ function routeStats(w, h, caption, editor) {
     .join(' · ');
   let unit = Math.min(w, h),
     x = unit * 0.065,
-    y = h - unit * (caption ? 0.24 : 0.065);
+    y = h - unit * (caption ? 0.24 : 0.065) - shortcutInset(w, h);
   if (editor) {
     const map = $('map').getBoundingClientRect(),
       title = document.querySelector('.location').getBoundingClientRect(),

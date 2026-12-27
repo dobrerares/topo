@@ -5,8 +5,7 @@ const lab = $('lab'),
   phoneArt = handset.querySelector('canvas');
 const timeline = [];
 let cursor = -1,
-  tab = 'devices',
-  device = 'phone',
+  tab,
   charcoal = false,
   ready = false;
 const channels = ['mid', 'bands', 'opacity', 'grain'];
@@ -158,7 +157,6 @@ function recordDesign() {
   if (timeline.length > 50) timeline.shift();
   cursor = timeline.length - 1;
   historyButtons();
-  if (lab.open) previewLab();
 }
 for (const event of ['change', 'pointerup', 'lostpointercapture', 'close'])
   document.addEventListener(event, () => requestAnimationFrame(recordDesign), true);
@@ -167,7 +165,7 @@ function stepDesign(offset) {
   cursor += offset;
   applyDesign(timeline[cursor]);
   historyButtons();
-  previewLab();
+  if (lab.open) showTab(isPhone() ? 'phone' : 'desktop');
 }
 $('backStep').onclick = () => stepDesign(-1);
 $('nextStep').onclick = () => stepDesign(1);
@@ -260,7 +258,7 @@ $('generate').onclick = () => {
 listMixes();
 
 // Only built-in areas can be reconstructed offline. Never share a GPS location implicitly.
-function readRecipe(value) {
+async function readRecipe(value) {
   try {
     const token = value.split('#topo=')[1];
     if (!token || token.length > 4096) return false;
@@ -298,6 +296,7 @@ function readRecipe(value) {
       typeof s.title !== 'boolean'
     )
       return false;
+    await loadPreset(s.region);
     applyDesign(s);
     return true;
   } catch {
@@ -311,8 +310,8 @@ $('shareDesign').onclick = () => {
     : region === presetCount
       ? 'Sharing is limited to preset regions. Your custom location stays private.'
       : direct
-        ? 'This link recreates your wallpaper in Topo Lab. Favorites stay private.'
-        : 'Paste this code into Share in another copy of Topo Lab to recreate your wallpaper.';
+        ? 'This link recreates your wallpaper in Topo. Favorites stay private.'
+        : 'Paste this code into Share design in another copy of Topo to recreate your wallpaper.';
   $('recipe').value =
     routeVisible() || region === presetCount
       ? ''
@@ -330,9 +329,9 @@ $('copyDesign').onclick = async () => {
     $('shareStatus').textContent = 'Select Copy in your browser to copy the highlighted text.';
   }
 };
-$('loadDesign').onclick = () => {
-  if (readRecipe($('recipe').value.trim())) dismiss($('sharing'));
-  else $('shareStatus').textContent = 'Use a valid Topo Lab link or code.';
+$('loadDesign').onclick = async () => {
+  if (await readRecipe($('recipe').value.trim())) dismiss($('sharing'));
+  else $('shareStatus').textContent = 'Use a valid Topo link or code.';
 };
 
 // Measure reach against the short edge so all four sides fade over the same distance.
@@ -384,13 +383,13 @@ function drawFades(canvas, phone) {
   ctx.restore();
 }
 function previewFades() {
-  const phone = device === 'phone';
+  const phone = tab === 'phone';
   const layer = phone ? handset.querySelector('.fadeLayer') : $('desktopFade');
   layer.getContext('2d').clearRect(0, 0, layer.width, layer.height);
   drawFades(layer, phone);
 }
 function deviceArt(canvas, kind, width, height) {
-  if (kind === 'poster') {
+  if (kind === 'print') {
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d'),
@@ -411,72 +410,89 @@ function deviceArt(canvas, kind, width, height) {
   draw(canvas, width, height, grid, false, $('caption').checked);
   drawFades(canvas, kind === 'phone');
 }
+function exportSize() {
+  return tab === 'print' ? [2400, 3000] : size();
+}
+function setFileType(vector) {
+  $('fileType').hidden = tab === 'print' || $('vector').hidden;
+  vector = vector && !$('fileType').hidden;
+  $('vector').setAttribute('aria-pressed', vector);
+  $('raster').setAttribute('aria-pressed', !vector);
+  $('download').querySelector('span').textContent = vector ? 'Download SVG' : 'Download PNG';
+}
+$('vector').onclick = () => setFileType(true);
+$('raster').onclick = () => setFileType(false);
 function previewLab() {
-  if (!lab.open) return;
+  if (!lab.open || $('crop').open || busy) return;
+  const invalid = tab !== 'print' && !valid();
+  const loading = enabled.size && atlas[region].loading;
+  $('download').disabled = invalid || !!loading;
+  $('view').disabled = invalid;
+  $('exportNote').textContent = invalid
+    ? 'Enter whole numbers from 320 to 5120 px.'
+    : loading
+      ? 'Loading map features…'
+      : '';
+  if (invalid) return;
   const r = atlas[region];
   if ($('labPlace').textContent !== r.name) $('posterName').value = r.name;
   $('labPlace').textContent = r.name;
-  const phone = tab === 'devices' && device === 'phone';
+  const phone = tab === 'phone';
+  const [width, height] = exportSize();
+  $('download').querySelector('small').textContent = `${width} × ${height}`;
   $('artboard').hidden = phone;
   $('expandPhone').hidden = !phone;
-  if (tab === 'print') deviceArt(study, 'poster', 800, 1000);
+  $('artboard').style.setProperty('--aspect', width / height);
+  if (tab === 'print') deviceArt(study, 'print', 800, 1000);
   else if (phone) {
-    const [name, width, height, frame] = formats[+$('phoneModel').value];
+    const [name, , , frame] = formats[+$('phoneModel').value];
     $('modelName').textContent = name;
-    $('phoneSize').textContent = `${width} × ${height}`;
     handset.style.aspectRatio = `${width} / ${height}`;
     handset.dataset.frame = frame;
     const layer = handset.querySelector('.fadeLayer');
     layer.height = Math.round((layer.width * height) / width);
     $('expandPhone').style.setProperty('--glow', colors[1]);
     draw(phoneArt, width, height, grid, false, $('caption').checked);
-  } else draw(study, 1536, 864, grid, false, $('caption').checked);
-  if (tab === 'devices') previewFades();
+  } else {
+    const scale = Math.min(1, 1536 / Math.max(width, height));
+    draw(study, Math.round(width * scale), Math.round(height * scale), grid, false, $('caption').checked);
+    $('desktopFade').width = study.width;
+    $('desktopFade').height = study.height;
+  }
+  if (tab !== 'print') previewFades();
 }
 function showTab(key) {
+  if (!valid()) [$('cw').value, $('ch').value] = customSize;
   tab = stage.dataset.view = key;
-  for (const b of lab.querySelectorAll('[data-lab]')) {
-    const selected = b.dataset.lab === key;
-    b.setAttribute('aria-pressed', selected);
-    $(b.dataset.lab).hidden = !selected;
+  for (const b of lab.querySelectorAll('[data-lab]')) b.setAttribute('aria-pressed', b.dataset.lab === key);
+  $('view').hidden = $('devices').hidden = key === 'print';
+  $('print').hidden = key !== 'print';
+  $('phoneSettings').hidden = $('phoneNote').hidden = $('phoneModel').hidden = key !== 'phone';
+  $('screenSettings').hidden = key !== 'desktop';
+  if (key !== 'print') {
+    $('resolution').value = key === 'phone' ? $('phoneModel').value : screenFormat;
+    format();
   }
   $('labBody').scrollTop = 0;
-  for (const b of lab.querySelectorAll('footer [data-export]'))
-    b.hidden = key !== 'devices' || b.dataset.export !== device;
+  setFileType($('vector').getAttribute('aria-pressed') === 'true');
   updateClock();
-  $('exportNote').textContent = '';
   previewLab();
   if (motionOK.matches) stage.animate({ opacity: [0.55, 1] }, { duration: 280 });
 }
 for (const b of lab.querySelectorAll('[data-lab]')) b.onclick = () => showTab(b.dataset.lab);
-const dimensions = {
-  get phone() {
-    return formats[+$('phoneModel').value].slice(1, 3);
-  },
-  desktop: [3840, 2160],
-  poster: [2400, 3000],
-};
-$('phoneModel').onchange = () => {
-  $('resolution').value = $('phoneModel').value;
-  format();
-  $('exportNote').textContent = '';
-  if (routeVisible()) previewLab();
-  recordDesign();
-};
-const deviceButtons = lab.querySelectorAll('[data-device]');
-for (const button of deviceButtons)
-  button.onclick = () => {
-    if (device === button.dataset.device) return;
-    device = button.dataset.device;
-    for (const b of deviceButtons) b.setAttribute('aria-pressed', b === button);
-    $('phoneSettings').hidden = $('phoneNote').hidden = device !== 'phone';
-    $('desktopNote').hidden = device === 'phone';
-    showTab('devices');
-  };
+$('phoneModel').onchange =
+  $('resolution').onchange =
+  $('cw').oninput =
+  $('ch').oninput =
+    () => {
+      if (tab === 'phone') $('resolution').value = $('phoneModel').value;
+      format();
+      previewLab();
+    };
 let clockTimer;
 function updateClock() {
   clearTimeout(clockTimer);
-  if (!lab.open || tab !== 'devices' || device !== 'phone') return;
+  if (!lab.open || tab !== 'phone') return;
   const now = new Date();
   const time = now.toTimeString().slice(0, 5);
   const date = now.toLocaleDateString('en-US', {
@@ -491,7 +507,10 @@ function updateClock() {
   }
   clockTimer = setTimeout(updateClock, 60000 - (now.getTime() % 60000));
 }
-lab.onclose = () => clearTimeout(clockTimer);
+lab.onclose = () => {
+  clearTimeout(clockTimer);
+  [$('cw').value, $('ch').value] = customSize;
+};
 const clocks = lab.querySelectorAll('[data-clock]');
 for (const button of clocks)
   button.onclick = () => {
@@ -513,8 +532,7 @@ for (const id of fades) {
   $(id).oninput = () => {
     slider($(id));
     $('edgeReach').disabled = +$('edgeFade').value === 0;
-    $('exportNote').textContent = '';
-    if (lab.open && tab === 'devices') previewFades();
+    if (lab.open && tab !== 'print') previewFades();
   };
   $(id).oninput();
 }
@@ -526,43 +544,14 @@ $('black').onclick = $('paper').onclick = (e) => {
   previewLab();
 };
 $('paper').setAttribute('aria-pressed', true);
-for (const b of lab.querySelectorAll('[data-export]'))
-  b.onclick = async () => {
-    if (busy) return;
-    if (enabled.size && atlas[region].loading) {
-      $('exportNote').textContent = 'Labels are loading. Try again in a moment.';
-      return;
-    }
-    const kind = b.dataset.export;
-    const canvas = document.createElement('canvas'),
-      a = document.createElement('a');
-    busy = b.disabled = true;
-    $('exportNote').textContent = 'Rendering…';
-    try {
-      await document.fonts.ready;
-      deviceArt(canvas, kind, ...dimensions[kind]);
-      a.download = `Topo-${atlas[region].name}-${kind}-${canvas.width}x${canvas.height}.png`;
-      a.href = URL.createObjectURL(await new Promise((resolve) => canvas.toBlob(resolve)));
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      $('exportNote').textContent = 'PNG ready.';
-    } catch {
-      $('exportNote').textContent = 'Could not create the PNG on this device.';
-    } finally {
-      canvas.width = 1;
-      busy = b.disabled = false;
-    }
-  };
 $('openLab').onclick = () => {
   recordDesign();
   historyButtons();
   lab.showModal();
-  showTab(tab);
+  showTab(isPhone() ? 'phone' : 'desktop');
 };
 init().then(() => {
   initRoutes();
   ready = true;
-  $('openLab').disabled = false;
-  if (location.hash) readRecipe(location.hash);
   recordDesign();
 });

@@ -1,5 +1,8 @@
-const $ = (id) => document.getElementById(id);
 const icons = {
+  share: 'M8 8H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-3M12 15V2m-5 5 5-5 5 5',
+  contour:
+    'M2 12C4 7 6 2 11 2S23 7 22 12 16 22 11 22 0 18 2 12ZM6 12C8 8 8 5 12 6S20 10 18 13 14 19 10 18 4 16 6 12ZM10 12Q12 8 14 12T10 14Z',
+  relief: 'm2 17 6-11 4 5 4-8 6 14-10 5-10-5ZM8 6l2 10 6-13m-6 13 12 1M2 17l8-1 2 6',
   layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
   sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
   track:
@@ -34,25 +37,15 @@ const icon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon
 document
   .querySelectorAll('[data-icon]')
   .forEach((e) => e.insertAdjacentHTML('afterbegin', icon(e.dataset.icon)));
-const atlas = __regions__;
-const presetCount = atlas.length;
-let style = 'gradient';
-const palettes = [
-  ['Glacier', '#030e21', '#105274', '#7acbcf', '#e5fcff'],
-  ['Moss', '#081816', '#376354', '#d3db9a', '#fcffe0'],
-  ['Ember', '#301222', '#b44224', '#ffb961', '#ffebbe'],
-  ['Orchid', '#1a123f', '#7656b6', '#f0bbec', '#fff1ff'],
-  ['Dune', '#372924', '#a37c59', '#eddebc', '#fffbee'],
-  ['Graphite', '#0a0b0f', '#474c54', '#d8dce1', '#ffffff'],
-];
+$('offlineCopy').hidden = !atlas[0].features;
 const formats = [
   ['Desktop 4K', 3840, 2160],
   ['Desktop QHD', 2560, 1440],
   ['Desktop HD', 1920, 1080],
   ['Laptop', 2880, 1800],
   ['Ultrawide', 3440, 1440],
-  ['Phone', 1290, 2796],
-  ['Phone HD', 1080, 2400],
+  ['Phone', 1290, 2796, 'island'],
+  ['Phone HD', 1080, 2400, 'pixel'],
   ['Tablet', 2048, 2732],
   ['Square', 2160, 2160],
   ['Custom', 2560, 1600],
@@ -67,208 +60,6 @@ const formats = [
   ['Pixel 9 Pro', 1280, 2856, 'pixel'],
   ['Pixel 9 Pro XL', 1344, 2992, 'pixel'],
 ];
-let region = 0,
-  palette = 0,
-  colors = palettes[0].slice(1),
-  zoom = 1.35,
-  cx = 0.57,
-  cy = 0.5,
-  grid;
-const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(x, b));
-const positions = (r) =>
-  `${Math.abs(r.lat).toFixed(4)}° ${r.lat < 0 ? 'S' : 'N'} &nbsp; ${Math.abs(r.lon).toFixed(4)}° ${r.lon < 0 ? 'W' : 'E'}`;
-function ramp(stops, mid) {
-  const rgb = stops.map((c) =>
-    c
-      .slice(1)
-      .match(/../g)
-      .map((v) => parseInt(v, 16)),
-  );
-  const table = new Float32Array(1024 * 3);
-  for (let i = 0; i < 1024; i++) {
-    const v = i / 1023,
-      j = v < mid ? 0 : 1,
-      t = j ? (v - mid) / (1 - mid) : v / mid;
-    for (let k = 0; k < 3; k++) table[i * 3 + k] = rgb[j][k] * (1 - t) + rgb[j + 1][k] * t;
-  }
-  return [table, rgb[3]];
-}
-// Smooth the DEM before interpolating to keep the contours continuous at poster sizes.
-function prepare(image) {
-  const c = document.createElement('canvas'),
-    n = (c.width = c.height = image.width),
-    ctx = c.getContext('2d');
-  ctx.drawImage(image, 0, 0);
-  const px = ctx.getImageData(0, 0, n, n).data;
-  const samples = new Float32Array(n * n);
-  for (let i = 0; i < samples.length; i++) samples[i] = px[i * 4] / 255;
-  return smoothTerrain(samples, n);
-}
-function smoothTerrain(a, n) {
-  let b = new Float32Array(n * n);
-  for (let pass = 0; pass < 2; pass++) {
-    const d = pass ? n : 1;
-    for (let i = 0; i < a.length; i++) {
-      const p = pass ? Math.floor(i / n) : i % n;
-      let total = 0;
-      for (let j = -7; j <= 7; j++) total += a[i + (clamp(p + j, 0, n - 1) - p) * d] * (8 - Math.abs(j));
-      b[i] = total / 64;
-    }
-    [a, b] = [b, a];
-  }
-  return a;
-}
-let wasm, cachedField, cachedGeometry;
-try {
-  const bytes = Uint8Array.from(atob('__renderer__'), (c) => c.charCodeAt(0));
-  wasm = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
-} catch {
-  /* Sandboxed browsers may disallow WebAssembly. Use the JS renderer below. */
-}
-
-function cubic(a, b, c, d, t) {
-  return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
-}
-function draw(canvas, w, h, field = grid, thumb = false, caption = false, texture = false) {
-  if (!field) return;
-  const ctx = canvas.getContext('2d', { alpha: false });
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
-  }
-  const n = Math.sqrt(field.length),
-    long = Math.max(w, h),
-    step = (n - 5) / (long * (thumb ? 1.2 : texture ? 1 : zoom)),
-    x0 = texture ? 2 : 2 + (thumb ? 0.5 : cx) * (n - 5) - (w * step) / 2,
-    y0 = texture ? 2 : 2 + (thumb ? 0.5 : cy) * (n - 5) - (h * step) / 2;
-  if (!thumb && !texture && $('reliefOn').checked) {
-    drawRelief(ctx, field, long);
-    drawRouteStats(ctx, w, h, caption);
-  } else {
-    if (!thumb && style === 'paper') drawPaper(ctx, w, h, x0, y0, step);
-    else drawSurface(ctx, w, h, field, thumb, x0, y0, step);
-    if (thumb) return;
-    if ($('sunOn').checked) lightSurface(ctx, w, h, x0, y0, step);
-    drawLabels(ctx, w, h, x0, y0, step, caption);
-    drawRoute(ctx, w, h, x0, y0, step, caption, texture);
-  }
-  if (!texture) drawCredit(ctx, w, h);
-  if (caption) {
-    const unit = Math.min(w, h),
-      m = unit * 0.065;
-    ctx.save();
-    ctx.fillStyle = 'white';
-    ctx.shadowColor = '#0009';
-    ctx.shadowBlur = unit * 0.015;
-    ctx.font = `${unit * 0.1}px Instrument,serif`;
-    ctx.fillText(atlas[region].name, m, h - m - unit * 0.043, w - 2 * m);
-    ctx.font = `${unit * 0.021}px monospace`;
-    ctx.fillText($('coords').textContent, m, h - m, w - 2 * m);
-    ctx.restore();
-  }
-}
-function drawSurface(ctx, w, h, field, thumb, x0, y0, step) {
-  const n = Math.sqrt(field.length),
-    long = Math.max(w, h),
-    canvas = ctx.canvas;
-  const heights = !thumb && style === 'altitude' ? normalizedLimits() : null;
-  const [table, ink] = ramp(thumb ? palettes[0].slice(1) : colors, thumb ? 0.63 : $('mid').value / 100);
-  if (heights) {
-    altitudeColors().forEach((hex, i) =>
-      table.set(
-        hex
-          .slice(1)
-          .match(/../g)
-          .map((v) => parseInt(v, 16)),
-        i * 3,
-      ),
-    );
-  }
-  const smooth = thumb || style === 'gradient',
-    flat = !thumb && style === 'flat',
-    bands = +$('bands').value - 1,
-    opacity = thumb ? 1 : $('opacity').value / 100;
-  const density = thumb ? 27 : +$('density').value,
-    weight = thumb ? 0.65 : +$('weight').value,
-    shade = thumb ? 0.75 : smooth && !$('sunOn').checked ? $('shade').value / 100 : 0;
-  const width = weight * (thumb ? 1 : long / 1360),
-    grain = smooth ? (thumb ? 25 : +$('grain').value) * 1.4e-10 : 0;
-  const out = ctx.createImageData(w, h),
-    p = out.data;
-  if (!heights && wasm && n === 320 && w <= 5120 && long >= 320) {
-    const { memory, render } = wasm;
-    const cache = canvas === $('map') ? +wasm.__heap_base : 0;
-    const mode = smooth ? -1 : flat ? 0 : bands,
-      bevel = 0.07 * shade * Math.min(weight, 1);
-    const key = [w, h, x0, y0, step, density, width, shade, opacity, mode].join(':');
-    const reuse = cache && cachedField === field && cachedGeometry === key;
-    if (cache) {
-      const extra = cache + w * h * 4 - memory.buffer.byteLength;
-      if (extra > 0) memory.grow(Math.ceil(extra / 65536));
-    }
-    if (!reuse) new Float32Array(memory.buffer, +wasm.terrain, field.length).set(field);
-    new Float32Array(memory.buffer, +wasm.palette, table.length).set(table);
-    new Float32Array(memory.buffer, +wasm.ink, 3).set(ink);
-    const pixels = new Uint8Array(memory.buffer, +wasm.pixels, 64 * w * 4);
-    for (let y = 0; y < h; y += 64) {
-      const rows = Math.min(64, h - y);
-      render(w, y, rows, x0, y0, step, density, width, bevel, shade, opacity, mode, grain, cache, reuse);
-      p.set(pixels.subarray(0, rows * w * 4), y * w * 4);
-    }
-    if (cache) {
-      cachedField = field;
-      cachedGeometry = key;
-    }
-  } else {
-    const row = new Float32Array(n),
-      values = new Float32Array(w + 2),
-      prev = new Float32Array(w + 2);
-    let seed;
-    for (let y = -1; y < h; y++) {
-      if (y % 64 === 0) seed = 4311 + Math.imul(2654435761, y);
-      const fy = clamp(y0 + y * step, 1, n - 2.001),
-        j = Math.floor(fy),
-        f = fy - j;
-      for (let x = 0, i = j * n; x < n; x++, i++)
-        row[x] = cubic(field[i - n], field[i], field[i + n], field[i + 2 * n], f);
-      for (let x = -1; x <= w; x++) {
-        const fx = clamp(x0 + x * step, 1, n - 2.001),
-          i = Math.floor(fx);
-        values[x + 1] = cubic(row[i - 1], row[i], row[i + 1], row[i + 2], fx - i);
-      }
-      if (y >= 0)
-        for (let x = 1, k = y * w * 4; x <= w; x++, k += 4) {
-          const v = values[x],
-            dx = (values[x + 1] - values[x - 1]) * 0.5,
-            dy = v - prev[x],
-            slope = Math.sqrt(dx * dx + dy * dy);
-          const elevation = v * density,
-            level = Math.round(elevation),
-            major = level % 5 === 0;
-          const dist = Math.abs(elevation - level) / (density * slope + 0.000001),
-            half = width * (major ? 0.82 : 0.45);
-          const line =
-            level && width
-              ? clamp(half + 0.5 - dist) * clamp(half * 2) * opacity * (smooth ? (major ? 0.9 : 0.64) : 1)
-              : 0;
-          const light = (shade * (dx + dy * 0.8)) / Math.sqrt(0.000055 * step * step + slope * slope);
-          const tint = clamp((v - 0.14) * 1.16 + 0.045 * light);
-          const idx = heights
-            ? 3 * ((v >= heights[0]) + (v >= heights[1]) + (v >= heights[2]))
-            : flat
-              ? 0
-              : 3 * Math.round(1023 * (smooth ? tint : Math.round(tint * bands) / bands));
-          const lum = 1 + 0.48 * light + 0.07 * shade * Math.min(weight, 1) * (elevation - level);
-          seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
-          for (let c = 0; c < 3; c++)
-            p[k + c] = table[idx + c] * lum * (1 - line) + ink[c] * line + seed * grain;
-          p[k + 3] = 255;
-        }
-      prev.set(values);
-    }
-  }
-  ctx.putImageData(out, 0, 0);
-}
 let pending = false,
   settle,
   fadeNext = false,
@@ -318,18 +109,8 @@ function redraw(fast = false) {
     c.style.width = w * f + 'px';
     c.style.height = h * f + 'px';
   }
-  const w = c.clientWidth,
-    h = c.clientHeight;
-  const ratio = Math.min(devicePixelRatio, (fast ? 950 : 2600) / Math.max(w, h));
-  draw(
-    c,
-    Math.max(1, Math.round(w * ratio)),
-    Math.max(1, Math.round(h * ratio)),
-    grid,
-    false,
-    preview && $('caption').checked,
-  );
-  if (preview) drawFades(c, !!formats[+$('resolution').value][3]);
+  drawPreview(c, grid, fast, preview && $('caption').checked);
+  if (preview) drawFades(c, isPhone());
 }
 let reliefTexture;
 function update(fast = false, cameraOnly = false) {
@@ -445,8 +226,11 @@ function slider(el) {
 function swatches() {
   [...$('palettes').children].forEach((el, i) => {
     const active = i === palette,
-      [a, b, c, d] = active ? colors : palettes[i].slice(1);
-    el.style.background = `linear-gradient(132deg,${a} 0% 31%,${b} 32% 57%,${c} 58% 80%,${d} 81%)`;
+      stops = active ? colors : palettes[i].slice(1);
+    stops.forEach((color, j) => (el.firstElementChild.children[j].style.fill = color));
+    el.lastElementChild.textContent = stops.some((hex, j) => hex !== palettes[i][j + 1])
+      ? 'Custom'
+      : palettes[i][0];
     el.setAttribute('aria-pressed', active);
   });
 }
@@ -461,8 +245,12 @@ function setPalette(i) {
 palettes.forEach(([name], i) => {
   const b = document.createElement('button');
   b.className = 'swatch';
-  b.title = name;
-  b.setAttribute('aria-label', name);
+  b.innerHTML = `<svg viewBox="0 0 48 48" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 0H48V48H0Z"/>
+    <path d="M0 21C12 9 21 24 27 10Q30 3 37 0H48V48H0Z"/>
+    <path d="M0 36C12 19 27 35 34 17Q38 7 48 8V48H0Z"/>
+    <path d="M10 48C17 39 32 46 40 31Q43 24 48 23V48Z"/>
+  </svg><span>${name}</span>`;
   b.onclick = () => setPalette(i);
   $('palettes').append(b);
 });
@@ -516,11 +304,23 @@ $('reverse').onclick = () => {
   editColors();
   update();
 };
-const thumbs = document.createElement('canvas');
+let selectionId = 0;
+async function selectPreset(i) {
+  const id = ++selectionId;
+  try {
+    await loadPreset(i);
+    if (id !== selectionId) return;
+    choose(i);
+    if (places.open) dismiss(places);
+  } catch (error) {
+    if (id === selectionId) alert(error.message);
+  }
+}
 function resetView() {
   region === presetCount ? framing(1, 0.5, 0.5) : framing(1.35, 0.57, 0.5);
 }
 function choose(i) {
+  selectionId++;
   transitionMap();
   region = i;
   const r = atlas[i];
@@ -538,11 +338,6 @@ function choose(i) {
   syncTerrain();
   syncRoute();
 }
-const fold = (s) =>
-  s
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 $('search').oninput = () => {
   let visible = 0;
   [...$('regions').children].forEach((b, i) => {
@@ -551,8 +346,11 @@ $('search').oninput = () => {
   });
   $('empty').hidden = !!visible;
 };
-const crs = L.CRS.EPSG3857;
-const worldPoint = (lat, lon) => crs.latLngToPoint(L.latLng(lat, lon), 0).divideBy(256);
+// Normalized Web Mercator, independent of the interactive map picker.
+function worldPoint(lat, lon) {
+  const phi = (clamp(lat, -85.05112878, 85.05112878) * Math.PI) / 180;
+  return { x: lon / 360 + 0.5, y: 0.5 - Math.asinh(Math.tan(phi)) / (2 * Math.PI) };
+}
 const worldKm = (lat) => 40075.017 * Math.cos((lat * Math.PI) / 180);
 const kmOptions = [3, 5, 10, 20, 40, 80, 160, 320];
 let map,
@@ -658,7 +456,7 @@ function setupMap() {
         if (!$('message').textContent) notice('Some map tiles are offline. You can still enter coordinates.');
       })
       .addTo(map);
-  } else {
+  } else if (!atlas[0].features) {
     map.setView([0, 0], 2, { animate: false });
     L.geoJSON(__land__, {
       interactive: false,
@@ -666,10 +464,10 @@ function setupMap() {
     }).addTo(map);
     map.attributionControl.addAttribution('Natural Earth · Mapzen');
     for (const preset of atlas.slice(0, presetCount)) {
-      const point = worldPoint(preset.lat, preset.lon),
+      const point = L.point(worldPoint(preset.lat, preset.lon)),
         d = preset.span / 2;
       const bounds = [-1, 1].map((sign) =>
-        crs.pointToLatLng(point.add([sign * d, sign * d]).multiplyBy(256), 0),
+        L.CRS.EPSG3857.pointToLatLng(point.add([sign * d, sign * d]).multiplyBy(256), 0),
       );
       L.imageOverlay(preset.img, bounds, { opacity: 0.65 }).addTo(map);
       L.circleMarker([preset.lat, preset.lon], { radius: 4, color: 'white' })
@@ -735,9 +533,10 @@ function setupMap() {
     }
   }).observe($('picker'));
 }
-let paneResize;
+let paneResize, mapLibrary;
 const places = $('places');
-function showPane(key, p, opening = false) {
+async function showPane(key, p, opening = false) {
+  const id = ++selectionId;
   const from = !opening && motionOK.matches ? places.offsetHeight : 0;
   paneResize?.cancel();
   places.classList.remove('resizing');
@@ -751,12 +550,8 @@ function showPane(key, p, opening = false) {
   locationJob?.abort();
   $('results').replaceChildren();
   notice('');
-  if (key === 'world') {
-    $('query').value = '';
-    setupMap();
-    const r = p || atlas[region];
-    center(r.lat, r.lon, r.name, r.km || 20);
-  } else if (key === 'saved') {
+  if (key === 'world') $('query').value = '';
+  else if (key === 'saved') {
     $('pins').replaceChildren();
     $('storage').textContent = !persistent
       ? 'Storage unavailable. Pins last until you close this page.'
@@ -794,6 +589,32 @@ function showPane(key, p, opening = false) {
     );
     paneResize.onfinish = () => places.classList.remove('resizing');
   }
+  if (key !== 'world') return;
+  const world = $('world');
+  if (!window.L) {
+    world.inert = true;
+    notice('Loading map…');
+    try {
+      mapLibrary ??= new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.onload = resolve;
+        script.onerror = reject;
+        script.src = 'data/leaflet.js';
+        document.head.append(script);
+      });
+      await mapLibrary;
+    } catch {
+      mapLibrary = null;
+      if (id === selectionId) notice('Could not load the map. Reopen Map to retry.');
+      return;
+    }
+    if (id !== selectionId) return;
+  }
+  world.inert = false;
+  setupMap();
+  const r = p || atlas[region];
+  center(r.lat, r.lon, r.name, r.km || 20);
+  return true;
 }
 function openPicker(pane) {
   $('query').value = '';
@@ -803,8 +624,8 @@ function openPicker(pane) {
 $('region').onclick = () => openPicker('library');
 $('pickMap').onclick = () => openPicker('world');
 document.querySelectorAll('[data-pane]').forEach((b) => (b.onclick = () => showPane(b.dataset.pane)));
-$('tryMap').onclick = () => {
-  showPane('world');
+$('tryMap').onclick = async () => {
+  if (!(await showPane('world'))) return;
   $('query').value = $('search').value;
   $('find').requestSubmit();
 };
@@ -843,15 +664,23 @@ $('gps').onclick = () => {
   );
 };
 const searches = new Map(),
+  cityIndex = new Map(),
   results = $('results');
-let cityIndex, suggestionTimer;
+let suggestionTimer;
 async function unpack(encoded) {
-  const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  let source;
+  if (encoded.startsWith('data/')) {
+    const response = await fetch(encoded);
+    if (!response.ok) throw Error('Could not load map data');
+    source = response.body;
+  } else {
+    source = new Blob([Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))]).stream();
+  }
+  const stream = source.pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).json();
 }
-async function loadCities() {
-  const rows = await unpack('__cities__');
+async function loadCities(source) {
+  const rows = await unpack(source);
   for (const row of rows) row[4] = fold(row[0]) + '|' + fold(row[4]);
   return rows;
 }
@@ -865,8 +694,17 @@ async function suggest(q, id) {
   };
   atlas.slice(0, presetCount).forEach((r, i) => add({ ...r, preset: i }, fold(r.name)));
   for (const p of saved) add({ ...p, place: 'Saved pin' }, fold(p.name));
-  cityIndex ??= loadCities().catch(() => []);
-  const cities = await cityIndex;
+  const bucket = atlas[0].features ? cityBucket(key) : 'offline';
+  if (!cityIndex.has(bucket)) {
+    cityIndex.set(
+      bucket,
+      loadCities('__cities__' || `data/cities-${bucket}.bin`).catch(() => {
+        cityIndex.delete(bucket);
+        return [];
+      }),
+    );
+  }
+  const cities = await cityIndex.get(bucket);
   if (id !== searchId) return [];
   const countries = Intl.DisplayNames && new Intl.DisplayNames(['en'], { type: 'region' });
   const area = fold(q.split(',')[1] || '').trim();
@@ -889,7 +727,7 @@ function renderPlaces(rows, hint = '') {
     b.innerHTML = icon(preset == null ? 'pin' : 'peak');
     title.textContent = name;
     detail.textContent =
-      place + ' · ' + (preset == null ? `${lat.toFixed(3)}, ${lon.toFixed(3)}` : 'Open offline preset');
+      place + ' · ' + (preset == null ? `${lat.toFixed(3)}, ${lon.toFixed(3)}` : 'Open preset');
     title.append(detail);
     b.append(title);
     results.append(b);
@@ -897,8 +735,7 @@ function renderPlaces(rows, hint = '') {
       searchId++;
       $('query').blur();
       if (preset != null) {
-        choose(preset);
-        dismiss(places);
+        selectPreset(preset);
         return;
       }
       center(lat, lon, name, km);
@@ -1016,7 +853,7 @@ $('find').onsubmit = async (e) => {
       ? ''
       : remote
         ? 'No matching places. Try a town or decimal coordinates.'
-        : 'Online search didn’t respond. Try a city name, coordinates or an offline preset.',
+        : 'Online search didn’t respond. Try a city name, coordinates or a preset.',
   );
 };
 // Fetch only the Terrarium tiles intersecting the requested square. Decode heights before resampling.
@@ -1050,7 +887,7 @@ async function terrain(r, signal) {
         } catch {}
       }
       if (!response?.ok)
-        throw Error('Custom terrain needs a connection to Mapzen. Retry online or choose an offline preset.');
+        throw Error('Custom terrain needs a connection to Mapzen. Retry online or choose a preset.');
       const tile = await createImageBitmap(await response.blob()),
         c = document.createElement('canvas');
       c.width = c.height = 256;
@@ -1191,12 +1028,19 @@ for (const b of document.querySelectorAll('[data-dash]'))
     saveStroke();
     update();
   };
+function layerColors() {
+  for (const button of $('categories').querySelectorAll('button')) {
+    button.style.color = shapes.has(button.value) ? (strokes[button.value] ?? strokes.shared).color : '';
+  }
+}
 for (const b of document.querySelectorAll('[data-layer-tab]'))
   b.onclick = () => {
     for (const tab of document.querySelectorAll('[data-layer-tab]')) {
       tab.setAttribute('aria-pressed', b === tab);
       $(tab.dataset.layerTab).hidden = b !== tab;
     }
+    $('layerHead').hidden = $('categories').hidden;
+    if (!$('categories').hidden) layerColors();
     $('labels').querySelector('.body').scrollTop = 0;
   };
 const labelFonts = { sans: 'DM, sans-serif', serif: 'Instrument, serif', mono: 'monospace' };
@@ -1218,7 +1062,17 @@ Object.assign(icons, {
 for (const [key, name] of Object.entries(groups)) {
   const row = document.createElement('div');
   row.className = 'layerRow';
-  row.innerHTML = `<span>${icon(key)}${name}</span>`;
+  const edit = document.createElement('button');
+  edit.value = key;
+  edit.innerHTML = `${icon(key)}<span>${name}</span>${icon('down')}`;
+  edit.setAttribute('aria-label', `Style ${name}`);
+  edit.onclick = () => {
+    shapes.add(key);
+    targetLayer = key;
+    syncLabels();
+    document.querySelector('[data-layer-tab=pathStyle]').click();
+  };
+  row.append(edit);
   for (const [kind, selection] of [
     ['shapes', shapes],
     ['names', named],
@@ -1247,14 +1101,15 @@ $('clearLayers').onclick = () => {
   syncLabels();
 };
 async function fetchLabels(r) {
+  if (r.features) return unpack(r.features);
   if (r.labels) {
     presetPaths ??= unpack('__paths__');
     const paths = await presetPaths;
     return r.labels.concat(paths[atlas.indexOf(r)]);
   }
-  const p = worldPoint(r.lat, r.lon),
+  const p = L.point(worldPoint(r.lat, r.lon)),
     d = r.span / 2,
-    corner = (sign) => crs.pointToLatLng(p.add([sign * d, -sign * d]).multiplyBy(256), 0).wrap();
+    corner = (sign) => L.CRS.EPSG3857.pointToLatLng(p.add([sign * d, -sign * d]).multiplyBy(256), 0).wrap();
   const sw = corner(-1),
     ne = corner(1),
     box = [sw.lat, sw.lng, ne.lat, ne.lng].map((n) => n.toFixed(6)).join(',');
@@ -1323,6 +1178,7 @@ function syncLabels() {
     $('targets').append(button);
   }
   chooseStroke(shapes.has(targetLayer) ? targetLayer : 'shared');
+  layerColors();
   for (const key of Object.keys(groups)) {
     $('shapes-' + key).checked = shapes.has(key);
     $('names-' + key).checked = named.has(key);
@@ -1330,6 +1186,7 @@ function syncLabels() {
   }
   const r = atlas[region],
     on = enabled.size > 0;
+  $('labelsButton').classList.toggle('active', on);
   $('layersState').textContent =
     enabled.size === 1 ? groups[[...enabled][0]] : on ? enabled.size + ' layers' : 'Off';
   if (on && !r.loaded && !r.loading && !r.failed) {
@@ -1383,19 +1240,24 @@ function syncLabels() {
     };
     $('labelHint').append(b);
   }
-  $('vector').disabled = $('download').disabled = $('save').disabled = on && !!r.loading;
+  $('openLab').disabled = on && !!r.loading;
   update();
 }
-function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorPaths) {
-  const r = atlas[region];
-  if (!enabled.size || !r.labels) return;
+// Cache only the last viewport. Color, stroke and font edits don't move the paths.
+let projected;
+function projectFeatures(r, w, h, x0, y0, step, vector) {
+  const view = [w, h, x0, y0, step, ...shapes, '|', ...named].join(':');
+  if (!vector && projected?.labels === r.labels && projected.view === view) return projected;
   const base = worldPoint(r.lat, r.lon),
     paths = new Map(),
     points = [];
   function project(lat, lon) {
-    const delta = worldPoint(lat, lon).subtract(base);
-    delta.x -= Math.round(delta.x);
-    return [(319 * (0.5 + delta.x / r.span) - x0) / step, (319 * (0.5 + delta.y / r.span) - y0) / step];
+    const { x, y } = worldPoint(lat, lon),
+      dx = x - base.x;
+    return [
+      (319 * (0.5 + (dx - Math.round(dx)) / r.span) - x0) / step,
+      (319 * (0.5 + (y - base.y) / r.span) - y0) / step,
+    ];
   }
   const inside = ([x, y]) => x > 0 && y > 0 && x < w && y < h;
   for (const [key, name, location, lon] of r.labels) {
@@ -1413,8 +1275,13 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorPaths) {
       )
         continue;
       if (shapes.has(key)) {
-        if (!paths.has(key)) paths.set(key, []);
-        paths.get(key).push(path);
+        if (!paths.has(key)) paths.set(key, vector ? [] : new Path2D());
+        const runs = paths.get(key);
+        if (vector) runs.push(path);
+        else {
+          runs.moveTo(...path[0]);
+          for (let i = 1; i < path.length; i++) runs.lineTo(...path[i]);
+        }
       }
       if (!name || !named.has(key)) continue;
       const visible = path.filter(inside);
@@ -1426,6 +1293,14 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorPaths) {
     points.push({ x, y, name, key, marker, d: Math.hypot(x - w / 2, y - h / 2) });
   }
   points.sort((a, b) => a.d - b.d);
+  const result = { labels: r.labels, view, points, paths };
+  if (!vector) projected = result;
+  return result;
+}
+function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorPaths) {
+  const r = atlas[region];
+  if (!enabled.size || !r.labels) return;
+  const { points, paths } = projectFeatures(r, w, h, x0, y0, step, vectorPaths);
   const main = ctx.canvas === $('map'),
     short = Math.min(w, h),
     unit = Math.sqrt(w * h),
@@ -1465,15 +1340,10 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorPaths) {
       ctx.globalAlpha = alpha;
       ctx.setLineDash(dash);
       ctx.lineCap = 'round';
-      ctx.beginPath();
-      for (const path of runs) {
-        ctx.moveTo(...path[0]);
-        for (let i = 1; i < path.length; i++) ctx.lineTo(...path[i]);
-      }
       for (const [stroke, width] of passes) {
         ctx.strokeStyle = stroke;
         ctx.lineWidth = width;
-        ctx.stroke();
+        ctx.stroke(runs);
       }
       ctx.restore();
     }
@@ -1510,7 +1380,13 @@ function drawLabels(ctx, w, h, x0, y0, step, caption, vectorText, vectorPaths) {
       )
     )
       continue;
-    if (left < em || right > w - em || y < em * 1.3 || y > h - em * 2 || (caption && y > h - short * 0.25))
+    if (
+      left < em ||
+      right > w - em ||
+      y < em * 1.3 ||
+      y > h - em * 2 ||
+      (caption && y > h - short * 0.25 - shortcutInset(w, h))
+    )
       continue;
     if (boxes.some((p) => Math.abs(y - p.y) < em * 2.2 && left < p.right + em && right > p.left - em))
       continue;
@@ -1569,12 +1445,13 @@ function drawCredit(ctx, w, h, vectorText) {
 $('shuffle').onclick = () => {
   const other = (i, n) => (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
   setPalette(other(palette, palettes.length));
-  choose(other(region, presetCount));
+  selectPreset(other(region, presetCount));
 };
 $('about').onclick = () => $('info').showModal();
 async function dismiss(d, result = '') {
   if (!d.open || d.inert) return;
   if (d === places) {
+    selectionId++;
     searchId++;
     locationJob?.abort();
   }
@@ -1618,32 +1495,19 @@ for (const field of [$('km'), $('resolution'), $('phoneModel')])
           title === 'Custom' ? 'pen' : h > w ? 'phone' : 'desktop',
         ]);
     for (const [label, value, detail, symbol] of rows) {
-      const model = !distance && formats[value][3];
-      if (phones && !model) continue;
-      if (model && !phones && value !== +field.value) continue;
+      if (!distance && isPhone(value) !== phones) continue;
       const b = document.createElement('button');
       b.value = value;
       b.setAttribute('aria-pressed', +field.value === value);
-      if (model) b.className = 'model';
+      if (phones) b.className = 'model';
       b.innerHTML = `${icon(symbol)}<span>${label}</span><small>${detail}</small>${icon('check')}`;
       b.onclick = async () => {
         await dismiss(optionsDialog);
         field.value = value;
-        field.onchange();
+        field.dispatchEvent(new Event('change', { bubbles: true }));
         if (label === 'Custom') $('cw').focus();
       };
       list.append(b);
-    }
-    if (field.id === 'resolution') {
-      const devices = document.createElement('button');
-      devices.innerHTML = `${icon('phone')}<span>Phone models</span><small>Topo Lab</small>${icon('expand')}`;
-      devices.onclick = async () => {
-        await dismiss(optionsDialog);
-        lab.querySelector('[data-device=phone]').click();
-        tab = 'devices';
-        $('openLab').click();
-      };
-      list.append(devices);
     }
     const rect = field.getBoundingClientRect();
     optionsDialog.style.setProperty('--right', Math.max(12, innerWidth - rect.right - 8) + 'px');
@@ -1783,30 +1647,30 @@ function colorButton(button, label, index) {
 }
 colorButton($('textColor'), 'Label color');
 
+function isPhone(index = +$('resolution').value) {
+  return !!formats[index][3];
+}
+let screenFormat = '0',
+  customSize = [2560, 1600];
 function size() {
-  return $('custom').hidden ? formats[+$('resolution').value].slice(1, 3) : [+$('cw').value, +$('ch').value];
+  return $('custom').hidden ? formats[+$('resolution').value].slice(1, 3) : customSize;
 }
 function format() {
   const [title, , , model] = formats[+$('resolution').value];
-  if (model || !$('phoneModel').value)
-    $('phoneModel').value = model ? $('resolution').value : formats.findIndex((entry) => entry[3]);
+  if (model) $('phoneModel').value = $('resolution').value;
+  else screenFormat = $('resolution').value;
   $('custom').hidden = title !== 'Custom';
+  if (!$('custom').hidden && valid()) customSize = [+$('cw').value, +$('ch').value];
   const [w, h] = size();
-  $('format').textContent = model ? 'Phone' : title.replace('Desktop ', '');
-  $('resolution').title = model ? title : 'Resolution';
+  $('format').textContent = title.replace('Desktop ', '');
   $('device').innerHTML = icon(h > w ? 'phone' : 'desktop');
-  $('dims').textContent = `${w} × ${h}`;
+  $('exportSize').textContent = $('dims').textContent = `${w} × ${h}`;
 }
+$('phoneModel').value = '10';
 if (innerWidth < 600) $('resolution').value = '5';
-$('resolution').onchange = $('cw').oninput = $('ch').oninput = format;
 format();
 function valid() {
-  if (!$('custom').hidden)
-    for (const input of [$('cw'), $('ch')]) {
-      input.required = true;
-      if (!input.reportValidity()) return false;
-    }
-  return true;
+  return $('custom').hidden || ($('cw').validity.valid && $('ch').validity.valid);
 }
 $('view').onclick = $('preview').onclick = () => {
   if (valid()) {
@@ -1815,8 +1679,11 @@ $('view').onclick = $('preview').onclick = () => {
     redraw();
   }
 };
-$('caption').onchange = () => redraw();
-$('crop').onclose = () => redraw();
+$('caption').onchange = previewLab;
+$('crop').onclose = () => {
+  redraw();
+  previewLab();
+};
 // Sample the same bicubic surface as the canvas. Trace beyond the crop so the
 // closed edges of the contour polygons never leave a frame around the artwork.
 function contourPaths(w, h, x0, y0, step, resolution, pad) {
@@ -1920,9 +1787,7 @@ function svgArtwork(w, h, caption) {
   }
   const ctx = document.createElement('canvas').getContext('2d');
   if (enabled.size || caption || routeVisible()) {
-    const fonts = [...document.querySelector('style').sheet.cssRules].filter(
-      (rule) => rule.type === CSSRule.FONT_FACE_RULE,
-    );
+    const fonts = [...$('theme').sheet.cssRules].filter((rule) => rule.type === CSSRule.FONT_FACE_RULE);
     add(svg, 'style', {}, fonts.map((rule) => rule.cssText).join('\n'));
   }
   const labels = add(svg, 'g', {
@@ -1968,10 +1833,11 @@ function svgArtwork(w, h, caption) {
   drawCredit(ctx, w, h, vectorText);
   if (caption) {
     const unit = Math.min(w, h),
-      m = unit * 0.065;
+      m = unit * 0.065,
+      baseline = h - m - shortcutInset(w, h);
     for (const [text, y, size, font] of [
-      [atlas[region].name, h - m - unit * 0.043, unit * 0.1, 'Instrument,serif'],
-      [$('coords').textContent, h - m, unit * 0.021, 'monospace'],
+      [atlas[region].name, baseline - unit * 0.043, unit * 0.1, 'Instrument,serif'],
+      [$('coords').textContent, baseline, unit * 0.021, 'monospace'],
     ]) {
       ctx.font = `${size}px ${font}`;
       add(
@@ -1990,7 +1856,7 @@ function svgArtwork(w, h, caption) {
       );
     }
   }
-  for (const { id, vertical, stops, opacity } of fadeLayers(w, h, !!formats[+$('resolution').value][3])) {
+  for (const { id, vertical, stops, opacity } of fadeLayers(w, h, isPhone())) {
     const gradient = add(svg, 'linearGradient', { id, x2: vertical ? 0 : 1, y2: vertical ? 1 : 0 });
     for (const [offset, alpha] of stops)
       add(gradient, 'stop', { offset, 'stop-color': '#050b14', 'stop-opacity': alpha });
@@ -2000,47 +1866,42 @@ function svgArtwork(w, h, caption) {
 }
 
 let busy = false;
-$('vector').onclick =
-  $('download').onclick =
-  $('save').onclick =
-    async (e) => {
-      if (busy || !grid || !valid()) return;
-      const btn = e.currentTarget,
-        old = btn.innerHTML,
-        vector = btn === $('vector');
-      busy = true;
-      btn.disabled = true;
-      btn.textContent = vector ? '…' : 'Saving…';
-      const [w, h] = size(),
-        r = atlas[region],
-        c = document.createElement('canvas');
-      try {
-        await document.fonts.ready;
-        await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
-        let blob;
-        if (vector) blob = svgArtwork(w, h, $('caption').checked);
-        else {
-          deviceArt(c, formats[+$('resolution').value][3] ? 'phone' : 'desktop', w, h);
-          blob = await new Promise((res) => c.toBlob(res, 'image/png'));
-          if (!blob) throw Error('PNG encoding failed');
-        }
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = `Topo-${r.name.replaceAll(' ', '-')}-${w}x${h}.${vector ? 'svg' : 'png'}`;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-      } catch (err) {
-        console.error(err);
-        alert('This size could not be rendered on your device. Try a smaller resolution.');
-      } finally {
-        c.width = c.height = 1;
-        btn.innerHTML = old;
-        btn.disabled = false;
-        busy = false;
-      }
-    };
+$('download').onclick = async () => {
+  if (busy || !grid || (tab !== 'print' && !valid())) return;
+  const vector = $('vector').getAttribute('aria-pressed') === 'true';
+  busy = $('download').disabled = true;
+  $('labBody').inert = $('fileType').inert = $('view').disabled = true;
+  $('exportNote').textContent = 'Rendering…';
+  const [w, h] = exportSize(),
+    r = atlas[region],
+    c = document.createElement('canvas');
+  try {
+    await document.fonts.ready;
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    let blob;
+    if (vector) blob = svgArtwork(w, h, $('caption').checked);
+    else {
+      deviceArt(c, tab, w, h);
+      blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+      if (!blob) throw Error('PNG encoding failed');
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `Topo-${r.name.replaceAll(' ', '-')}-${w}x${h}.${vector ? 'svg' : 'png'}`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    $('exportNote').textContent = '';
+  } catch (err) {
+    console.error(err);
+    $('exportNote').textContent = 'Rendering failed. Try a smaller resolution.';
+  } finally {
+    c.width = c.height = 1;
+    $('labBody').inert = $('fileType').inert = $('view').disabled = false;
+    busy = $('download').disabled = false;
+  }
+};
 const mobile = matchMedia('(max-width:760px)'),
   bar = $('sheetBar'),
   toggle = $('sheetToggle'),
@@ -2056,6 +1917,8 @@ function setSheet(open) {
 }
 function layout() {
   setSheet(true);
+  if (mobile.matches) toggle.after($('editBar'));
+  else $('settings').prepend($('editBar'));
   (mobile.matches ? bar : $('settings').parentElement).append($('exports'));
 }
 mobile.onchange = layout;
@@ -2064,7 +1927,7 @@ toggle.onclick = (e) => {
   if (e.detail === 0) setSheet(main.classList.contains('folded'));
 };
 bar.onpointerdown = (e) => {
-  if (!e.isPrimary || e.button !== 0 || e.target.closest('#exports')) return;
+  if (!e.isPrimary || e.button !== 0 || e.target.closest('#exports,#editBar')) return;
   const open = !main.classList.contains('folded');
   swipe = { start: e.clientY, open, moved: false, room: $('settings').offsetHeight };
   toggle.setPointerCapture(e.pointerId);
@@ -2152,27 +2015,29 @@ for (const view of document.querySelectorAll(
 new ResizeObserver(update).observe($('map'));
 window.addEventListener('resize', update);
 async function init() {
+  const previews = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      previews.unobserve(target);
+      // Selection retries a failed thumbnail and reports the error if still offline.
+      const i = +target.value;
+      loadPreset(i)
+        .then(() => (target.firstElementChild.src = atlas[i].thumb))
+        .catch(() => {});
+    }
+  });
   for (const [i, r] of atlas.slice(0, presetCount).entries()) {
-    const img = new Image();
-    img.src = r.img;
-    await img.decode();
-    r.field = prepare(img);
-    draw(thumbs, 162, 126, r.field, true);
-    r.thumb = thumbs.toDataURL();
     const b = document.createElement('button');
     b.className = 'choice';
-    b.innerHTML = `<img class="thumb" alt="" src="${r.thumb}"><span>${r.name}<small>${r.place}</small></span>${icon('check')}`;
-    b.onclick = () => {
-      choose(i);
-      dismiss(places);
-    };
+    b.value = i;
+    b.innerHTML = `<img class="thumb" alt=""><span>${r.name}<small>${r.place}</small></span>${icon('check')}`;
+    b.onclick = () => selectPreset(i);
     $('regions').append(b);
-    if (i === 0) {
-      choose(0);
-    } else {
-      b.setAttribute('aria-pressed', false);
-      b.lastElementChild.style.display = 'none';
-    }
+    previews.observe(b);
+  }
+  if (!location.hash || !(await readRecipe(location.hash))) {
+    await loadPreset(0);
+    choose(0);
   }
   $('shuffle').disabled = false;
 }

@@ -45,14 +45,42 @@
       </div>
       <aside class="panel" aria-label="Wallpaper settings">
         <div id="sheetBar">
-          <button id="sheetToggle" aria-controls="settings" aria-expanded="true" data-icon="down">
-            Customize
-          </button>
+          <button
+            id="sheetToggle"
+            aria-controls="settings"
+            aria-expanded="true"
+            aria-label="Customize"
+            data-icon="down"
+          ></button>
         </div>
         <div class="inner" id="settings">
-          <button id="openLab" data-icon="star" aria-haspopup="dialog" disabled>
-            Topo Lab <span>Devices &amp; prints</span>
-          </button>
+          <div class="row" id="editBar">
+            <h2>Customize</h2>
+            <button
+              class="square"
+              id="backStep"
+              data-icon="undo"
+              title="Undo"
+              aria-label="Undo"
+              disabled
+            ></button>
+            <button
+              class="square"
+              id="nextStep"
+              data-icon="undo"
+              title="Redo"
+              aria-label="Redo"
+              disabled
+            ></button>
+            <button
+              id="shareDesign"
+              class="square"
+              data-icon="share"
+              title="Share design"
+              aria-label="Share design"
+              aria-haspopup="dialog"
+            ></button>
+          </div>
           <section>
             <div class="row">
               <h2>Region</h2>
@@ -72,7 +100,7 @@
               <h2>Color palette</h2>
               <button class="subtle" id="edit" data-icon="pen">Edit colors</button>
             </div>
-            <div id="palettes"></div>
+            <div id="palettes" role="group" aria-label="Color presets"></div>
           </section>
           <section>
             <div class="row">
@@ -81,82 +109,41 @@
                 Reset
               </button>
             </div>
-            <button class="setting" data-pane-id="surface" aria-haspopup="dialog">
-              <span data-icon="layers">Surface</span><span id="surfaceState">Gradient</span
-              ><span data-icon="down"></span>
-            </button>
-            <button class="setting" data-pane-id="lighting" aria-haspopup="dialog">
-              <span data-icon="sun">Sunlight</span><span id="sunState">Off</span
-              ><span data-icon="down"></span>
-            </button>
-            <button class="setting" data-pane-id="camera" aria-haspopup="dialog">
-              <span data-icon="peak">3D relief</span><span id="viewState">Off</span
-              ><span data-icon="down"></span>
-            </button>
-            <button id="labelsButton" class="setting" aria-haspopup="dialog">
-              <span data-icon="type">Map layers</span><span id="layersState">Off</span
-              ><span data-icon="down"></span>
-            </button>
+            <div id="toolsGrid">
+              <button class="setting" data-pane-id="surface" aria-haspopup="dialog">
+                <span data-icon="contour">Surface</span><span id="surfaceState">Gradient</span>
+              </button>
+              <button class="setting" data-pane-id="lighting" aria-haspopup="dialog">
+                <span data-icon="sun">Sunlight</span><span id="sunState">Off</span>
+              </button>
+              <button class="setting" data-pane-id="camera" aria-haspopup="dialog">
+                <span data-icon="relief">3D relief</span><span id="viewState">Off</span>
+              </button>
+              <button id="labelsButton" class="setting" aria-haspopup="dialog">
+                <span data-icon="layers"><span>Map </span>Layers</span><span id="layersState">Off</span>
+                <span data-icon="down"></span>
+              </button>
+              <button id="routeButton" class="setting" aria-haspopup="dialog">
+                <span data-icon="track">GPX<span> route</span></span
+                ><span id="routeState">Import</span>
+                <span data-icon="down"></span>
+              </button>
+            </div>
             <div id="layerStatus" role="status" hidden></div>
-            <button id="routeButton" class="setting" aria-haspopup="dialog">
-              <span data-icon="track">GPX route</span><span id="routeState">Import</span
-              ><span data-icon="down"></span>
+          </section>
+          <div id="exports">
+            <button class="primary" id="openLab" data-icon="download" aria-haspopup="dialog" disabled>
+              Export <small id="exportSize"></small>
             </button>
-          </section>
-          <section>
-            <div id="quickSize">
-              <button class="field size" id="resolution" value="0" aria-haspopup="dialog" title="Resolution">
-                <span id="device"></span><span id="format"></span><span id="dims"></span
-                ><span data-icon="down"></span>
-              </button>
-              <button
-                class="square"
-                id="view"
-                data-icon="eye"
-                title="Preview export"
-                aria-label="Preview export"
-              ></button>
-            </div>
-            <div id="custom" hidden>
-              <input
-                id="cw"
-                aria-label="Width in pixels"
-                type="number"
-                min="320"
-                max="5120"
-                value="2560"
-              />×<input
-                id="ch"
-                aria-label="Height in pixels"
-                type="number"
-                min="320"
-                max="5120"
-                value="1600"
-              />px
-            </div>
-            <div id="exports">
-              <button class="primary" id="download" data-icon="download"><span>Download </span>PNG</button
-              ><button
-                class="primary"
-                id="vector"
-                aria-label="Download SVG"
-                title="Download editable SVG"
-                hidden
-              >
-                SVG
-              </button>
-            </div>
-          </section>
+          </div>
         </div>
       </aside>
     </main>
     <dialog id="lab" aria-labelledby="labTitle">
       <header class="row">
-        <h2 id="labTitle" tabindex="-1" autofocus>Topo <em>Lab</em></h2>
-        <button class="square" id="backStep" data-icon="undo" title="Undo" aria-label="Undo"></button>
-        <button class="square" id="nextStep" data-icon="undo" title="Redo" aria-label="Redo"></button>
-        <button id="shareDesign" aria-haspopup="dialog">Share</button>
-        <button class="square close" aria-label="Close lab" data-icon="x"></button>
+        <h2 id="labTitle" tabindex="-1" autofocus>Export</h2>
+        <button class="subtle" id="view" data-icon="expand" aria-haspopup="dialog">Adjust crop</button>
+        <button class="square close" aria-label="Close export" data-icon="x"></button>
       </header>
       <div id="labBody">
         <div id="stage">
@@ -192,20 +179,48 @@
         </div>
         <div id="labControls">
           <nav class="segments" aria-label="Export options">
-            <button data-lab="devices">Devices</button>
+            <button data-lab="desktop" data-icon="desktop">Screen</button>
+            <button data-lab="phone" data-icon="phone">Phone</button>
             <button data-lab="print">Print</button>
           </nav>
           <div id="devices" hidden>
-            <div class="segments" role="group" aria-label="Wallpaper crop">
-              <button data-device="phone" data-icon="phone" aria-pressed="true">Phone</button>
-              <button data-device="desktop" data-icon="desktop" aria-pressed="false">Desktop</button>
-            </div>
-            <div id="phoneSettings">
-              <button class="field" id="phoneModel" aria-haspopup="dialog">
-                <span data-icon="phone"></span
-                ><span><small>Phone model</small><span id="modelName"></span></span>
-                <span data-icon="down"></span>
+            <div id="screenSettings">
+              <button class="field size" id="resolution" value="0" aria-haspopup="dialog" title="Resolution">
+                <span id="device"></span><span id="format"></span><span id="dims"></span
+                ><span data-icon="down"></span>
               </button>
+              <div id="custom" hidden>
+                <input
+                  id="cw"
+                  aria-label="Width in pixels"
+                  type="number"
+                  min="320"
+                  max="5120"
+                  required
+                  value="2560"
+                />
+                ×
+                <input
+                  id="ch"
+                  aria-label="Height in pixels"
+                  type="number"
+                  min="320"
+                  max="5120"
+                  required
+                  value="1600"
+                />
+                px
+              </div>
+            </div>
+            <button class="field" id="phoneModel" aria-haspopup="dialog">
+              <span data-icon="phone"></span
+              ><span><small>Phone model</small><span id="modelName"></span></span>
+              <span data-icon="down"></span>
+            </button>
+            <label class="toggle"
+              >Region title &amp; coordinates<input type="checkbox" role="switch" id="caption"
+            /></label>
+            <div id="phoneSettings">
               <h3>Lock screen</h3>
               <div class="segments" role="group" aria-label="Clock style">
                 <button data-clock="classic" aria-pressed="true">Classic</button>
@@ -219,26 +234,24 @@
             <input type="range" min="0" max="100" id="edgeFade" value="0" />
             <label for="edgeReach" class="row">Fade reach <output id="edgeReachVal"></output></label>
             <input type="range" min="5" max="50" id="edgeReach" value="25" />
-            <p id="phoneNote">The PNG includes both fades. The clock and icons are preview only.</p>
-            <p id="desktopNote" hidden>The 4K PNG includes the edge fade on all four sides.</p>
+            <p id="phoneNote">Fades are included. The clock and icons are preview only.</p>
           </div>
           <div id="print" hidden>
             <h3>Framed map</h3>
             <input id="posterName" aria-label="Print title" maxlength="52" />
             <div class="segments"><button id="paper">Ivory</button><button id="black">Charcoal</button></div>
             <p>Portrait print with your region’s center coordinates and a custom title.</p>
-            <button data-export="poster" data-icon="download">Print PNG <small>2400 × 3000</small></button>
           </div>
-          <p id="exportNote" role="status"></p>
         </div>
       </div>
+      <p id="exportNote" role="status"></p>
       <footer class="row">
         <span id="labPlace"></span>
-        <button class="close" data-icon="pen">Back to editor</button>
-        <button data-export="phone" data-icon="download">Phone PNG <small id="phoneSize"></small></button>
-        <button data-export="desktop" data-icon="download" hidden>
-          Desktop PNG <small>3840 × 2160</small>
-        </button>
+        <div class="segments" id="fileType" role="group" aria-label="File format">
+          <button id="raster" aria-pressed="true">PNG</button
+          ><button id="vector" aria-pressed="false">SVG</button>
+        </div>
+        <button id="download" data-icon="download"><span>Download PNG</span><small></small></button>
       </footer>
     </dialog>
     <dialog id="fullPhone" aria-label="Full-size phone preview">
@@ -487,10 +500,11 @@
         <button data-layer-tab="pathStyle" aria-pressed="false">Geometry</button>
         <button data-layer-tab="typeStyle" aria-pressed="false">Labels</button>
       </nav>
+      <div class="layerRow" id="layerHead">
+        <span>Tap to style</span><span>Shapes</span><span>Names</span>
+      </div>
       <div class="body">
-        <div id="categories">
-          <div class="layerRow"><span>Features</span><span>Shapes</span><span>Names</span></div>
-        </div>
+        <div id="categories"></div>
         <div id="pathStyle" hidden>
           <div id="targets" role="group" aria-label="Style shapes"></div>
           <button class="colorline" id="pathColor" value="#ffe1aa"></button>
@@ -595,10 +609,6 @@
       <div id="cropArt">
         <canvas id="frame" tabindex="0" aria-label="Export preview. Drag or use arrow keys to pan."></canvas>
       </div>
-      <footer>
-        <label class="toggle">Region title<input type="checkbox" role="switch" id="caption" /></label>
-        <button class="primary" data-icon="download" id="save">Download PNG</button>
-      </footer>
     </dialog>
     <dialog id="info">
       <div id="infoBody">
@@ -615,18 +625,22 @@
           distance to set its longest side, then select Use this area. Save a pin with the star.
         </p>
         <p>
-          Choose Map layers to add paths, markers or nearby names. Preview shows the final crop and can add a
-          separate region title with reference coordinates. Terrain and names are approximate, for art rather
+          In Map layers, tap a layer to style it. Switch shapes and names on separately. Use Export to choose
+          a size, add the region title and adjust the crop. Terrain and names are approximate, for art rather
           than navigation.
+        </p>
+        <p id="offlineCopy">
+          <a href="offline.html" download="Topo.html">Download Topo for offline use</a> · Includes all 17
+          presets and city suggestions.
         </p>
         <details>
           <summary style="margin-top: 16px; cursor: pointer">Online features and privacy</summary>
           <p>
-            Presets and built-in suggestions work offline. Submitting a place name also searches Photon, then
-            Open-Meteo if needed. Custom areas need internet: OpenStreetMap and Mapzen receive tile requests,
-            and Private.coffee’s Overpass service receives the selected area for map layers. GPS is optional.
-            Saved pins and favorite palettes stay in this browser. GPX files stay in this tab until you
-            reload.
+            The web version loads preset data and city suggestions as needed. Submitting a place name also
+            searches Photon, then Open-Meteo if needed. Custom areas need internet: OpenStreetMap and Mapzen
+            receive tile requests, and Private.coffee’s Overpass service receives the selected area for map
+            layers. GPS is optional. Saved pins and favorite palettes stay in this browser. GPX files stay in
+            this tab until you reload.
           </p>
           <p>
             City index adapted from

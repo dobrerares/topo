@@ -90,7 +90,10 @@ function syncTerrain() {
       b.setAttribute('aria-pressed', b.dataset[key] === selected);
   }
   $('surfaceState').textContent = document.querySelector(`[data-style="${style}"]`).textContent;
+  $('surfaceState').parentElement.classList.toggle('active', style !== 'gradient');
   $('viewState').textContent = view ? `Tilt ${$('tilt').value}°` : 'Off';
+  $('sunState').parentElement.classList.toggle('active', sun);
+  $('viewState').parentElement.classList.toggle('active', view);
   $('map').setAttribute(
     'aria-label',
     view
@@ -114,6 +117,30 @@ function syncTerrain() {
       : `Approximate solar position at ${r.name}. Times are UTC.`
     : 'Drag the sun around the compass to move the shadows.';
 }
+// Only sample the style cards while the surface picker is in use.
+function previewSurfaces() {
+  if (!grid || $('surface').hidden) return;
+  const w = 320,
+    h = 144,
+    span = Math.sqrt(grid.length) - 5,
+    step = span / (w * zoom),
+    x = 2 + cx * span - (w * step) / 2,
+    y = 2 + cy * span - (h * step) / 2;
+  for (const button of $('surfaces').children) {
+    let canvas = button.querySelector('canvas');
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.setAttribute('aria-hidden', 'true');
+      button.prepend(canvas);
+    }
+    const ctx = canvas.getContext('2d');
+    if (button.dataset.style === 'paper') drawPaper(ctx, w, h, x, y, step);
+    else drawSurface(ctx, w, h, grid, false, x, y, step, button.dataset.style);
+  }
+}
+$('surface').onchange = previewSurfaces;
 for (const button of document.querySelectorAll('[data-pane-id]'))
   button.onclick = () => {
     syncTerrain();
@@ -124,11 +151,15 @@ for (const button of document.querySelectorAll('[data-pane-id]'))
     }
     if (!$('terrain').open) $('terrain').showModal();
     $('terrain').querySelector('.body').scrollTop = 0;
+    previewSurfaces();
   };
 for (const b of $('terrain').querySelectorAll('[data-style],[data-texture],[data-sun]'))
   b.onclick = () => {
     if (b.dataset.style) style = b.dataset.style;
-    if (b.dataset.texture) texture = b.dataset.texture;
+    if (b.dataset.texture) {
+      texture = b.dataset.texture;
+      previewSurfaces();
+    }
     if (b.dataset.sun) {
       byTime = b.dataset.sun === 'time';
       $('sunOn').checked = true;
@@ -290,16 +321,19 @@ function lightSurface(ctx, w, h, x0, y0, step) {
   }
   ctx.putImageData(image, 0, 0);
 }
-let sheets;
+// The picker and full-size wallpaper use different crops. Keep their paths independent.
+const paperCache = new WeakMap();
 function drawPaper(ctx, w, h, x0, y0, step) {
   const count = +$('bands').value,
     long = Math.max(w, h),
     scale = long / 1360;
   const key = [region, w, h, x0, y0, step, count].join(':');
+  let sheets = paperCache.get(ctx);
   if (sheets?.key !== key || sheets.field !== grid) {
     const path = contourPaths(w, h, x0, y0, step, long < 1000 ? 360 : 720, 24);
     const paths = Array.from({ length: count - 1 }, (_, i) => new Path2D(path((i + 1) / count)));
     sheets = { key, field: grid, paths };
+    paperCache.set(ctx, sheets);
   }
   const [table] = ramp(colors, $('mid').value / 100);
   const depth = scale * $('depth').value;

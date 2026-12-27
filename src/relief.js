@@ -8,7 +8,6 @@ const renderRelief = (() => {
     y = new Float32Array(n * n),
     depth = new Float32Array(n * n),
     light = new Float32Array(n * n);
-  let scratch;
 
   // Textures are immutable; a new map canvas invalidates the pixel cache.
   // Filter the map for distant and foreshortened faces, where sampling the
@@ -16,27 +15,49 @@ const renderRelief = (() => {
   function mipmaps(texture) {
     const size = texture.width;
     const cached = textures.get(texture);
-    if (cached?.[0].size === size) return cached;
-    const levels = [{ size, pixels: texture.getContext('2d').getImageData(0, 0, size, size).data }];
+    if (cached?.size === size) return cached;
+    const material = { size, levels: [], end: 0 };
+    if (wasm) {
+      // Keep 3D buffers separate from the 2D preview cache. They can be
+      // collected with the texture when the user leaves relief mode.
+      try {
+        const shader = new WebAssembly.Instance(renderer).exports;
+        // Three RGBA levels (full, half and quarter) plus one 13-byte strip:
+        // four bytes each for color, depth and shading, one for mip level.
+        const bytes = +shader.__heap_base + size * size * 5.25 + 1500000 * 13;
+        shader.memory.grow(Math.ceil((bytes - shader.memory.buffer.byteLength) / 65536));
+        material.shader = shader;
+        material.end = +shader.__heap_base;
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+      }
+    }
     let source = texture;
-    for (let level = 1; level <= 2; level++) {
-      const canvas = document.createElement('canvas');
-      const dim = (canvas.width = canvas.height = Math.max(2, size >> level));
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(source, 0, 0, dim, dim);
-      levels.push({ size: dim, pixels: ctx.getImageData(0, 0, dim, dim).data });
-      if (source !== texture) source.width = 1;
-      source = canvas;
+    for (let level = 0; level <= 2; level++) {
+      const dim = size >> level;
+      if (level) {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = dim;
+        canvas.getContext('2d', { willReadFrequently: true }).drawImage(source, 0, 0, dim, dim);
+        if (source !== texture) source.width = 1;
+        source = canvas;
+      }
+      const pixels = source.getContext('2d').getImageData(0, 0, dim, dim).data;
+      if (material.shader) {
+        new Uint8Array(material.shader.memory.buffer, material.end, pixels.length).set(pixels);
+        material.end += pixels.length;
+      } else material.levels.push({ size: dim, pixels });
     }
     source.width = 1;
-    textures.set(texture, levels);
-    return levels;
+    textures.set(texture, material);
+    return material;
   }
 
   return function renderRelief(ctx, texture, field, options) {
     const { tilt, rotation, exaggeration, perspective, zoom, cx, cy, colors } = options;
     const { width: w, height: h } = ctx.canvas;
-    const levels = mipmaps(texture);
+    const material = mipmaps(texture);
+    const { levels, shader, end } = material;
 
     const s = Math.sin(tilt * radians),
       c = Math.cos(tilt * radians),
@@ -95,16 +116,18 @@ const renderRelief = (() => {
 
     // Rasterize reciprocal depth (linear in screen space) and soft vertex
     // lighting. Horizontal strips bound scratch memory for large exports.
-    const rows = Math.min(h, Math.ceil(1500000 / w));
-    if (scratch?.frame.width !== w || scratch.frame.height !== rows) {
-      scratch = {
-        frame: ctx.createImageData(w, rows),
-        zbuf: new Float32Array(w * rows),
-        shading: new Float32Array(w * rows),
-        mip: new Uint8Array(w * rows),
+    const rows = Math.min(h, Math.floor(1500000 / w));
+    if (material.scratch?.frame.width !== w || material.scratch.frame.height !== rows) {
+      const count = w * rows;
+      const buffer = shader ? shader.memory.buffer : new ArrayBuffer(count * 13);
+      material.scratch = {
+        frame: new ImageData(new Uint8ClampedArray(buffer, end, count * 4), w, rows),
+        zbuf: new Float32Array(buffer, end + count * 4, count),
+        shading: new Float32Array(buffer, end + count * 8, count),
+        mip: new Uint8Array(buffer, end + count * 12, count),
       };
     }
-    const { frame, zbuf, shading, mip } = scratch;
+    const { frame, zbuf, shading, mip } = material.scratch;
     const out = frame.data,
       texelArea = ((texture.width * step) / span) ** 2;
     let top, bottom;
@@ -196,6 +219,7 @@ const renderRelief = (() => {
         .map((v) => parseInt(v, 16)),
     );
     const mist = mid.map((v, i) => v * 0.65 + peak[i] * 0.35);
+    if (shader) new Float32Array(shader.memory.buffer, +shader.palette, 9).set([...low, ...mid, ...peak]);
     const [mr, mg, mb] = mist;
     const invFocal = 1 / focal,
       fog = -zoom * 0.9 * s;
@@ -219,6 +243,28 @@ const renderRelief = (() => {
       for (let j = top; j < bottom; j++) {
         const vertical = (j + 0.5 - h / 2) * invFocal * c - s;
         const glow = 0.06 + 0.76 * Math.exp(-((j / h - 0.33) ** 2) * 16);
+        if (shader) {
+          const row = (j - top) * w;
+          shader.shadeRow(
+            w,
+            out.byteOffset + row * 4,
+            zbuf.byteOffset + row * 4,
+            shading.byteOffset + row * 4,
+            mip.byteOffset + row,
+            +shader.__heap_base,
+            texture.width,
+            invFocal,
+            vertical,
+            distance * s,
+            cx,
+            cy,
+            cr,
+            sr,
+            fog,
+            glow,
+          );
+          continue;
+        }
         const sky = low.map((v, i) => v + (mist[i] - v) * glow);
         for (let i = 0, k = (j - top) * w; i < w; i++, k++) {
           const p = k * 4;
