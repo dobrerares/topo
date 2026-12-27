@@ -115,7 +115,7 @@ try {
 function cubic(a, b, c, d, t) {
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
-function draw(canvas, w, h, field = grid, thumb = false, caption = false) {
+function draw(canvas, w, h, field = grid, thumb = false, caption = false, stops = colors) {
   if (!field) return;
   const ctx = canvas.getContext('2d', { alpha: false });
   if (canvas.width !== w || canvas.height !== h) {
@@ -127,7 +127,7 @@ function draw(canvas, w, h, field = grid, thumb = false, caption = false) {
     step = (n - 5) / (long * (thumb ? 1.2 : zoom)),
     x0 = 2 + (thumb ? 0.5 : cx) * (n - 5) - (w * step) / 2,
     y0 = 2 + (thumb ? 0.5 : cy) * (n - 5) - (h * step) / 2;
-  const [table, ink] = ramp(thumb ? palettes[0].slice(1) : colors, thumb ? 0.63 : $('mid').value / 100);
+  const [table, ink] = ramp(thumb ? palettes[0].slice(1) : stops, thumb ? 0.63 : $('mid').value / 100);
   const smooth = thumb || style === 'gradient',
     flat = !thumb && style === 'flat',
     bands = +$('bands').value - 1,
@@ -234,6 +234,7 @@ function transitionMap() {
 }
 function refresh() {
   pending = false;
+  recordDesign();
   if (!fadeNext) {
     redraw(interactive);
     if (interactive) settle = setTimeout(() => redraw(), 130);
@@ -1470,6 +1471,7 @@ function colorButton(button, label, index) {
     paint.returnValue = '';
     paint.onclose = () => {
       if (paint.returnValue !== 'apply') preview(original);
+      else update();
     };
     $('applyColor').onclick = () => {
       if (code.reportValidity()) dismiss(paint, 'apply');
@@ -1750,7 +1752,7 @@ toggle.onpointercancel = () => {
 };
 // Keep scrolling native for keyboard, wheel and momentum. Only the rail is custom.
 for (const view of document.querySelectorAll(
-  '#settings,#placeBody,#infoBody,.drawer .body,#optionList,#results',
+  '#settings,#placeBody,#infoBody,.drawer .body,#optionList,#results,#labBody',
 )) {
   const rail = document.createElement('span'),
     thumb = document.createElement('i');
@@ -1839,4 +1841,3 @@ async function init() {
   $('shuffle').disabled = false;
 }
 $('shuffle').disabled = true;
-init();

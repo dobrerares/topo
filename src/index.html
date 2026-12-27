@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>Topo · Topographic wallpaper studio</title>
+    <title>Topo Lab · Wallpaper experiments</title>
   </head>
   <body>
     <main>
@@ -53,6 +53,9 @@
           </button>
         </div>
         <div class="inner" id="settings">
+          <button id="openLab" data-icon="star" aria-haspopup="dialog" disabled>
+            Topo Lab <span>Palettes &amp; previews</span>
+          </button>
           <section>
             <div class="row">
               <h2>Region</h2>
@@ -141,6 +144,98 @@
         </div>
       </aside>
     </main>
+    <dialog id="lab" aria-labelledby="labTitle">
+      <header class="row">
+        <h2 id="labTitle" tabindex="-1" autofocus>Topo <em>Lab</em></h2>
+        <button class="square" id="backStep" data-icon="undo" title="Undo" aria-label="Undo"></button>
+        <button class="square" id="nextStep" data-icon="undo" title="Redo" aria-label="Redo"></button>
+        <button id="shareDesign" aria-haspopup="dialog">Share</button>
+        <button class="square close" aria-label="Close lab" data-icon="x"></button>
+      </header>
+      <div id="labBody">
+        <div id="stage">
+          <div id="artboard">
+            <canvas id="study" aria-label="Current design"></canvas>
+            <div id="wipe" hidden>
+              <canvas id="reference" aria-label="Reference palette"></canvas>
+              <b aria-hidden="true">↔</b>
+              <input type="range" min="0" max="100" id="split" value="46" aria-label="Comparison divider" />
+            </div>
+          </div>
+          <div id="handset" hidden>
+            <canvas id="phoneArt" aria-label="Phone wallpaper"></canvas>
+            <div id="clock"><small>Monday, April 19</small>9:41</div>
+          </div>
+          <span id="stageCaption"></span>
+        </div>
+        <div id="labControls">
+          <nav class="segments" aria-label="Experiments">
+            <button data-lab="mixes">Palettes</button><button data-lab="compare">Compare</button>
+            <button data-lab="devices">Devices</button><button data-lab="print">Print</button>
+          </nav>
+          <div id="mixes">
+            <div class="row">
+              <h3>Current palette</h3>
+              <button id="generate" data-icon="shuffle">Generate</button>
+            </div>
+            <div id="chips"></div>
+            <form id="favoriteForm">
+              <input
+                id="mixName"
+                placeholder="Name this palette"
+                aria-label="Palette name"
+                maxlength="32"
+                required
+              />
+              <button data-icon="star">Save</button>
+            </form>
+            <h3>Favorites</h3>
+            <div id="favorites"></div>
+            <p role="status" id="mixNote"></p>
+          </div>
+          <div id="compare" hidden>
+            <h3>Compare palettes</h3>
+            <p>
+              Drag the divider. The left side uses the reference colors, the right side keeps your design.
+            </p>
+            <div id="references"></div>
+            <p id="compareName"></p>
+          </div>
+          <div id="devices" hidden>
+            <h3>Matching wallpapers</h3>
+            <label class="toggle"
+              >Preview lock screen<input id="showClock" type="checkbox" role="switch" checked
+            /></label>
+            <label for="quiet" class="row">Clock fade <output id="quietVal"></output></label>
+            <input type="range" min="0" max="100" id="quiet" value="58" />
+            <p>The fade is part of the phone wallpaper. The clock is only a guide.</p>
+            <button data-export="phone" data-icon="download">Phone PNG <small>1290 × 2796</small></button>
+            <button data-export="desktop" data-icon="download">Desktop PNG <small>3840 × 2160</small></button>
+          </div>
+          <div id="print" hidden>
+            <h3>Framed map</h3>
+            <input id="posterName" aria-label="Print title" maxlength="52" />
+            <div class="segments"><button id="paper">Ivory</button><button id="black">Charcoal</button></div>
+            <p>Portrait print with your region’s center coordinates and a custom title.</p>
+            <button data-export="poster" data-icon="download">Print PNG <small>2400 × 3000</small></button>
+          </div>
+          <p id="exportNote" role="status"></p>
+        </div>
+      </div>
+      <footer class="row">
+        <span id="labPlace"></span><button class="close" data-icon="pen">Back to editor</button>
+      </footer>
+    </dialog>
+    <dialog id="sharing" aria-labelledby="shareTitle">
+      <div class="row">
+        <h2 id="shareTitle">Share design</h2>
+        <button class="square close" aria-label="Close sharing" data-icon="x"></button>
+      </div>
+      <p id="shareNote"></p>
+      <input id="recipe" aria-label="Design link or code" placeholder="Paste a design link or code" />
+      <div class="row"><button id="copyDesign">Copy</button><button id="loadDesign">Load design</button></div>
+      <p id="shareStatus" role="status"></p>
+    </dialog>
     <dialog id="places" aria-labelledby="regionHeading">
       <header>
         <div class="row">

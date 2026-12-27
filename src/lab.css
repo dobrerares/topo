@@ -1,0 +1,446 @@
+#openLab,
+#shareDesign,
+#lab footer button,
+#favoriteForm button,
+#sharing button:not(.close),
+[data-export] {
+  min-height: 44px;
+  padding: 0 15px;
+  color: #b9eff5;
+  background: #213844;
+  border: 1px solid #aee5ff21;
+  border-radius: 12px;
+}
+#openLab,
+[data-export] {
+  width: 100%;
+}
+#openLab {
+  margin-bottom: var(--space);
+}
+#openLab span,
+[data-export] small {
+  margin-left: auto;
+  font-size: 12px;
+}
+#lab {
+  padding: 0;
+  width: min(960px, 95vw);
+  overflow: hidden;
+  background: #111c26;
+  max-height: 94dvh;
+}
+#lab[open] {
+  display: flex;
+  flex-direction: column;
+}
+#lab header,
+#lab footer {
+  flex: none;
+  padding: 14px 24px;
+}
+#labTitle {
+  margin-right: auto;
+  font-size: 23px;
+  letter-spacing: -0.04em;
+  outline: none;
+}
+#labTitle em {
+  color: #a1dae1;
+  font:
+    italic 26px Instrument,
+    serif;
+}
+#lab .square {
+  width: 44px;
+  height: 44px;
+}
+#nextStep svg {
+  transform: scaleX(-1);
+}
+#labBody {
+  display: grid;
+  grid-template-columns: 1.38fr 1fr;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#labControls {
+  min-width: 0;
+  padding: 0 26px 26px;
+  min-height: 440px;
+}
+#labControls nav {
+  margin: 0 0 22px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #09121b;
+}
+#labControls .segments button {
+  min-height: 43px;
+}
+#labControls h3 {
+  font-size: 17px;
+}
+#labControls p,
+#sharing p {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 10px 0 0;
+}
+#labControls p:empty,
+#sharing p:empty {
+  display: none;
+}
+#lab footer {
+  border-top: 1px solid var(--line);
+}
+#labPlace {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+#lab footer button {
+  flex: none;
+  color: #0e1d28;
+  background: #eef8fa;
+}
+#lab footer button:hover {
+  background: #c4eef7;
+}
+#stage {
+  position: sticky;
+  top: 0;
+  isolation: isolate;
+  height: clamp(360px, 58dvh, 538px);
+  margin-left: 22px;
+  margin-bottom: 22px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 17%, #344957, #0a131c 90%);
+}
+#stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: default;
+  touch-action: auto;
+}
+#artboard {
+  position: absolute;
+  inset: 0;
+}
+#stageCaption {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  padding: 7px 13px;
+  border-radius: 24px;
+  color: white;
+  background: #06121abb;
+  font-size: 13px;
+}
+#generate {
+  color: #a7e7ee;
+  padding: 0 9px;
+  min-height: 44px;
+}
+#chips,
+.mini {
+  display: flex;
+  overflow: hidden;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+}
+#chips {
+  margin: 9px 0 16px;
+}
+#chips span {
+  flex: 1;
+  padding: 31px 0 10px;
+  text-align: center;
+  font: 11px monospace;
+}
+#favoriteForm {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 24px;
+}
+#favoriteForm button svg {
+  width: 16px;
+}
+#lab input:not([type]),
+#sharing input {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  padding: 0 13px;
+  background: #0a131c;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+#favorites .row {
+  margin-top: 8px;
+  border-bottom: 1px solid var(--line);
+}
+#favorites button:first-child {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  padding: 8px;
+  min-height: 48px;
+}
+#favorites span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini {
+  width: 70px;
+  height: 27px;
+  flex: none;
+  border-radius: 7px;
+}
+.mini i {
+  flex: 1;
+}
+#references {
+  display: flex;
+  justify-content: space-between;
+  margin: 24px 4px;
+}
+#wipe,
+#reference,
+#split {
+  position: absolute;
+  inset: 0;
+}
+#reference {
+  clip-path: inset(0 calc(100% - var(--split)) 0 0);
+}
+#wipe::before,
+#wipe b {
+  position: absolute;
+  left: var(--split);
+  translate: -50% 0;
+  background: white;
+  z-index: 1;
+}
+#wipe::before {
+  content: '';
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+#wipe b {
+  top: calc(50% - 20px);
+  border-radius: 50%;
+  width: 40px;
+  line-height: 40px;
+  text-align: center;
+  color: #172431;
+  font-size: 20px;
+}
+#wipe #split {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  z-index: 2;
+  touch-action: none;
+}
+#wipe:focus-within b {
+  box-shadow: 0 0 0 4px #419ad9;
+}
+#stage[data-view='devices'] #artboard {
+  inset: 50% auto auto 7%;
+  translate: 0 -50%;
+  width: 78%;
+  aspect-ratio: 16/9;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow:
+    0 18px 24px #02050b66,
+    0 0 0 5px #080c10,
+    0 0 0 6px #536472;
+}
+#handset {
+  position: absolute;
+  right: 7%;
+  height: 76%;
+  aspect-ratio: 1290/2796;
+  border-radius: 16% / 7.4%;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 5px #090d12,
+    0 0 0 6px #62717c,
+    0 16px 46px #05091299;
+  container-type: inline-size;
+}
+#clock {
+  position: absolute;
+  inset: 10% 0 auto;
+  text-align: center;
+  font: 600 33cqw/1 DM;
+  letter-spacing: -0.06em;
+  color: white;
+  text-shadow: 0 2px 18px #02152770;
+}
+#clock small {
+  display: block;
+  font-size: 6cqw;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+#devices .toggle {
+  margin: 15px 0;
+  justify-content: space-between;
+}
+#devices output {
+  color: var(--muted);
+}
+#devices #quiet {
+  height: 32px;
+  --p: 58%;
+}
+#devices p {
+  margin-bottom: 18px;
+}
+[data-export] {
+  margin-top: 12px;
+  min-height: 48px;
+}
+#stage[data-view='print'] #artboard {
+  inset: auto;
+  height: 88%;
+  max-width: 92%;
+  aspect-ratio: 4/5;
+  box-shadow: 0 12px 30px #020911aa;
+}
+#posterName {
+  margin-top: 18px;
+}
+#recipe {
+  margin: 18px 0;
+}
+#shareStatus,
+#exportNote {
+  color: #b9eff5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #labControls > div:not([hidden]),
+  #favorites .row {
+    animation: enter 0.28s var(--ease);
+  }
+  #chips span {
+    transition:
+      background-color 0.32s,
+      color 0.32s;
+  }
+}
+@media (max-width: 760px) {
+  #lab {
+    margin: auto auto 0;
+    width: 100%;
+    height: min(94dvh, 820px);
+    max-width: 100%;
+    border-radius: 22px 22px 0 0;
+    --start: translateY(100%);
+  }
+  #labBody {
+    display: block;
+  }
+  #lab header,
+  #lab footer {
+    padding: 10px 17px;
+    gap: 3px;
+  }
+  #lab footer {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+  #stage {
+    position: relative;
+    margin: 0 16px 14px;
+    height: clamp(152px, 94dvh - 478px, 300px);
+  }
+  #labControls {
+    padding: 0 17px 20px;
+    min-height: 0;
+  }
+  #labControls nav {
+    margin-bottom: 10px;
+    gap: 1px;
+  }
+  #labControls .segments button {
+    font-size: 12px;
+  }
+  #lab input,
+  #sharing input {
+    font-size: 16px;
+  }
+  #references .swatch {
+    height: min(11vw, 44px);
+    width: min(11vw, 44px);
+  }
+  #chips span {
+    font-size: 10px;
+    padding-top: 22px;
+  }
+  #stage[data-view='devices'] #artboard {
+    width: min(73%, 38dvh);
+  }
+  #devices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 10px;
+  }
+  #devices > :not(button) {
+    grid-column: 1 / -1;
+  }
+  #devices .toggle {
+    margin-block: 5px 12px;
+  }
+  #devices p {
+    margin-bottom: 0;
+  }
+  #devices button {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 2px 6px;
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+  #devices button small {
+    grid-column: 1 / -1;
+    margin: auto;
+  }
+  #favoriteForm {
+    margin-bottom: 15px;
+  }
+  #labTitle {
+    font-size: 20px;
+  }
+}
+@media (max-width: 760px) and (max-height: 710px) {
+  #stage[data-view='devices'] #artboard {
+    width: min(69%, 220px);
+  }
+  #labControls nav {
+    margin-bottom: 5px;
+  }
+  #chips {
+    margin-block: 2px 10px;
+  }
+  #favoriteForm {
+    margin-bottom: 10px;
+  }
+}

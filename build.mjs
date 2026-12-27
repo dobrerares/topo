@@ -15,10 +15,11 @@ ${text('vendor/leaflet.css')}
 @font-face{font-family:DM;src:url(data:font/woff2;base64,${base64('assets/dm.woff2')});font-weight:100 1000}
 @font-face{font-family:Instrument;src:url(data:font/woff2;base64,${base64('assets/instrument.woff2')})}
 ${text('src/style.css')}
+${text('src/lab.css')}
 </style>`;
 const scripts = ['vendor/leaflet.js', 'vendor/contours.js']
   .map(text)
-  .concat(app)
+  .concat(app + '\n' + text('src/lab.js'))
   .map((js) => `<script>\n${js}\n</script>`)
   .join('\n');
 const page = text('src/index.html')
