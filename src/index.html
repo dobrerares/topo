@@ -225,10 +225,20 @@
               <input type="checkbox" role="switch" id="amoled" aria-controls="blackEdges standardEdges" />
             </label>
             <div id="blackEdges" hidden>
-              <p>Fade into pure black. Widths are relative to the shorter side.</p>
-              <label for="marginWidth" class="row">Black margin <output id="marginWidthVal"></output></label>
-              <input type="range" min="1" max="8" id="marginWidth" value="2" />
-              <div id="edgeWidths" role="group" aria-label="Fade width per edge">
+              <p id="edgeHint">Fade into pure black. Widths are relative to the shorter side.</p>
+              <label class="toggle" id="matchCornersRow" hidden>
+                Match phone corners <span id="phoneRadius"></span>
+                <input type="checkbox" role="switch" id="matchCorners" aria-controls="manualCorners" checked />
+              </label>
+              <div id="edgeWidths" role="group" aria-label="AMOLED border and fades">
+                <div>
+                  <label for="marginWidth" class="row">Black margin <output id="marginWidthVal"></output></label>
+                  <input type="range" min="1" max="8" id="marginWidth" value="2" />
+                </div>
+                <div id="manualCorners">
+                  <label for="cornerRadius" class="row">Corner radius <output id="cornerRadiusVal"></output></label>
+                  <input type="range" min="0" max="30" id="cornerRadius" value="0" />
+                </div>
                 <div>
                   <label for="fadeTop" class="row">Top <output id="fadeTopVal"></output></label>
                   <input type="range" min="0" max="40" id="fadeTop" value="18" />

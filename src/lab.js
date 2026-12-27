@@ -11,7 +11,7 @@ let cursor = -1,
 const channels = ['mid', 'bands', 'opacity', 'grain'];
 const controls = ['density', 'weight', 'shade', 'typeSize', 'frequency'];
 const fades = ['quiet', 'edgeFade', 'edgeReach'];
-const blackEdges = ['marginWidth', 'fadeTop', 'fadeBottom', 'fadeLeft', 'fadeRight'];
+const blackEdges = ['marginWidth', 'fadeTop', 'fadeBottom', 'fadeLeft', 'fadeRight', 'cornerRadius'];
 const fadeColors = { clock: 'neutral', edge: 'neutral' };
 const values = (ids) => ids.map((id) => +$(id).value);
 const mix = () => ({ palette, colors: [...colors], snow, limits: [...limits] });
@@ -37,6 +37,7 @@ const snapshot = () => ({
   fades: values(fades),
   fadeColors: { ...fadeColors },
   amoled: $('amoled').checked,
+  matchCorners: $('matchCorners').checked,
   blackEdges: values(blackEdges),
   layers: [...named],
   shapes: [...shapes],
@@ -126,6 +127,7 @@ function applyDesign(s) {
   setValues(fades, s.fades ?? fades.map((id) => $(id).defaultValue));
   setValues(blackEdges, s.blackEdges ?? blackEdges.map((id) => $(id).defaultValue));
   $('amoled').checked = !!s.amoled;
+  $('matchCorners').checked = s.matchCorners ?? !s.amoled;
   for (const key of Object.keys(fadeColors)) fadeColors[key] = s.fadeColors?.[key] ?? 'neutral';
   $('edgeReach').disabled = +$('edgeFade').value === 0;
   shapes.clear();
@@ -271,6 +273,8 @@ async function readRecipe(value) {
     const token = value.split('#topo=')[1];
     if (!token || token.length > 4096) return false;
     const s = JSON.parse(atob(token));
+    // Shared AMOLED designs predating the radius control had square corners.
+    if (Array.isArray(s.blackEdges) && s.blackEdges.length === 5) s.blackEdges.push(0);
     if (
       !validMix(s) ||
       !['flat', 'bands', 'gradient', 'paper', 'altitude'].includes(s.style) ||
@@ -282,6 +286,7 @@ async function readRecipe(value) {
       !validValues(s.terrain, controls) ||
       (s.fades !== undefined && !validValues(s.fades, fades)) ||
       (s.amoled !== undefined && typeof s.amoled !== 'boolean') ||
+      (s.matchCorners !== undefined && typeof s.matchCorners !== 'boolean') ||
       (s.blackEdges !== undefined && !validValues(s.blackEdges, blackEdges)) ||
       (s.fadeColors !== undefined &&
         !Object.keys(fadeColors).every((key) => {
@@ -421,7 +426,11 @@ function fadeLayers(width, height, phone) {
       ],
     });
   if ($('amoled').checked) {
-    const [margin, top, bottom, left, right] = values(blackEdges);
+    const [margin, top, bottom, left, right, manual] = values(blackEdges);
+    const [, nativeWidth, , , screenRadius] = formats[+$('resolution').value];
+    // Concentric corners keep the same black margin along the arc and straight edges.
+    const radius =
+      phone && $('matchCorners').checked ? Math.max(0, (100 * screenRadius) / nativeWidth - margin) : manual;
     // Keep a solid black rim, then sample smoothstep for the same curve in Canvas and SVG.
     for (const vertical of [false, true]) {
       const unit = Math.min(width, height) / (100 * (vertical ? height : width));
@@ -445,6 +454,51 @@ function fadeLayers(width, height, phone) {
         opacity: 1,
         stops: start.concat(end),
       });
+    }
+    if (radius) {
+      const unit = Math.min(width, height) / 100;
+      const m = margin * unit,
+        r = radius * unit;
+      for (const [x, dx, horizontal] of [
+        [m, 1, left],
+        [width - m, -1, right],
+      ]) {
+        for (const [y, dy, vertical] of [
+          [m, 1, top],
+          [height - m, -1, bottom],
+        ]) {
+          // Extend the fill to the canvas edges so fractional margins never leave a seam.
+          layers.push({
+            path: `M${x - dx * m} ${y - dy * m}h${dx * (r + m)}v${dy * m}a${r} ${r} 0 0 ${dx === dy ? 0 : 1} ${-dx * r} ${dy * r}h${-dx * m}Z`,
+          });
+          // Feather along the arc's inward normals, tapering into the straight fades.
+          const reach = Math.min(radius, (horizontal + vertical) / 4) * unit;
+          if (!reach) continue;
+          const extent = Math.ceil(r + 2 * reach + m);
+          for (let i = 1; i < 8; i++) {
+            const angle = (i * Math.PI) / 16;
+            const nx = dx * Math.cos(angle),
+              ny = dy * Math.sin(angle);
+            const x1 = x + dx * r - nx * r,
+              y1 = y + dy * r - ny * r;
+            const distance = reach * Math.sin(2 * angle);
+            layers.push({
+              id: `corner-${layers.length}`,
+              bounds: [dx > 0 ? 0 : width - extent, dy > 0 ? 0 : height - extent, extent, extent],
+              line: [x1, y1, x1 + nx * distance, y1 + ny * distance],
+              color: '#000000',
+              opacity: 1,
+              stops: [
+                [0, 1],
+                [0.25, 0.84],
+                [0.5, 0.5],
+                [0.75, 0.16],
+                [1, 0],
+              ],
+            });
+          }
+        }
+      }
     }
   } else if (edge) {
     const color = fadeColor(fadeColors.edge);
@@ -472,8 +526,13 @@ function drawFades(canvas, phone) {
   const ctx = canvas.getContext('2d');
   const { width, height } = canvas;
   ctx.save();
-  for (const { vertical, opacity, stops, color } of fadeLayers(width, height, phone)) {
-    const fade = ctx.createLinearGradient(0, 0, vertical ? 0 : width, vertical ? height : 0);
+  for (const { vertical, opacity, stops, color, path, line, bounds } of fadeLayers(width, height, phone)) {
+    if (path) {
+      ctx.fillStyle = '#000';
+      ctx.fill(new Path2D(path));
+      continue;
+    }
+    const fade = ctx.createLinearGradient(...(line ?? [0, 0, vertical ? 0 : width, vertical ? height : 0]));
     const rgb = color
       .slice(1)
       .match(/../g)
@@ -481,7 +540,7 @@ function drawFades(canvas, phone) {
     for (const [offset, alpha] of stops) fade.addColorStop(offset, `rgba(${rgb},${alpha})`);
     ctx.globalAlpha = opacity;
     ctx.fillStyle = fade;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(...(bounds ?? [0, 0, width, height]));
   }
   ctx.restore();
 }
@@ -501,6 +560,10 @@ function previewFades() {
     }
   }
   const phone = tab === 'phone';
+  $('matchCornersRow').hidden = !phone;
+  $('edgeHint').hidden = phone;
+  $('manualCorners').hidden = phone && $('matchCorners').checked;
+  $('phoneRadius').hidden = !$('matchCorners').checked;
   const layer = phone ? handset.querySelector('.fadeLayer') : $('desktopFade');
   layer.getContext('2d').clearRect(0, 0, layer.width, layer.height);
   drawFades(layer, phone);
@@ -562,8 +625,10 @@ function previewLab() {
   $('artboard').style.setProperty('--aspect', width / height);
   if (tab === 'print') deviceArt(study, 'print', 800, 1000);
   else if (phone) {
-    const [name, , , frame] = formats[+$('phoneModel').value];
+    const [name, , , frame, radius] = formats[+$('phoneModel').value];
     $('modelName').textContent = name;
+    $('phoneRadius').textContent = `${radius} px`;
+    handset.style.setProperty('--radius', `${(100 * radius) / width}cqw`);
     handset.style.aspectRatio = `${width} / ${height}`;
     handset.dataset.frame = frame;
     const layer = handset.querySelector('.fadeLayer');
@@ -645,6 +710,7 @@ $('expandPhone').onclick = () => {
   $('fullPhone').onclose = () => enlarged.remove();
   $('fullPhone').showModal();
 };
+$('matchCorners').onchange = previewFades;
 $('amoled').onchange = () => {
   previewFades();
   if (mobile.matches && tab === 'phone' && $('amoled').checked) {

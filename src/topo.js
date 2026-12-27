@@ -45,21 +45,24 @@ const formats = [
   ['Desktop HD', 1920, 1080],
   ['Laptop', 2880, 1800],
   ['Ultrawide', 3440, 1440],
-  ['Phone', 1290, 2796, 'island'],
-  ['Phone HD', 1080, 2400, 'pixel'],
+  // Phone profiles include the display corner radius at native resolution.
+  ['Phone', 1290, 2796, 'island', 165],
+  ['Phone HD', 1080, 2400, 'pixel', 104],
   ['Tablet', 2048, 2732],
   ['Square', 2160, 2160],
   ['Custom', 2560, 1600],
   // Append to preserve the format IDs in existing design links.
-  ['iPhone 17 / 17 Pro / 16 Pro', 1206, 2622, 'island'],
-  ['iPhone 18 Pro Max / 17 Pro Max / 16 Pro Max', 1320, 2868, 'island'],
-  ['iPhone 15 / 16', 1179, 2556, 'island'],
-  ['iPhone 15 Plus', 1290, 2796, 'island'],
-  ['iPhone 13 / 14', 1170, 2532, 'notch'],
-  ['Galaxy S25 / A55', 1080, 2340, 'galaxy'],
-  ['Galaxy S25+ / S25 Ultra', 1440, 3120, 'galaxy'],
-  ['Pixel 9 Pro', 1280, 2856, 'pixel'],
-  ['Pixel 9 Pro XL', 1344, 2992, 'pixel'],
+  ['iPhone 17 / 17 Pro / 16 Pro', 1206, 2622, 'island', 186],
+  ['iPhone 18 Pro Max / 17 Pro Max / 16 Pro Max', 1320, 2868, 'island', 186],
+  ['iPhone 15 / 16', 1179, 2556, 'island', 165],
+  ['iPhone 15 Plus', 1290, 2796, 'island', 165],
+  ['iPhone 13 / 14', 1170, 2532, 'notch', 142],
+  // Android frame radii are approximate. The Ultra has much squarer corners.
+  ['Galaxy S25 / A55', 1080, 2340, 'galaxy', 86],
+  ['Galaxy S25+', 1440, 3120, 'galaxy', 115],
+  ['Pixel 9 Pro', 1280, 2856, 'pixel', 174],
+  ['Pixel 9 Pro XL', 1344, 2992, 'pixel', 183],
+  ['Galaxy S25 Ultra', 1440, 3120, 'galaxy', 56],
 ];
 let pending = false,
   settle,
@@ -1672,7 +1675,16 @@ function format() {
   $('exportSize').textContent = $('dims').textContent = `${w} × ${h}`;
 }
 $('phoneModel').value = '10';
-if (innerWidth < 600) $('resolution').value = '5';
+if (innerWidth < 600 || matchMedia('(pointer: coarse)').matches) {
+  const short = Math.min(screen.width, screen.height) * devicePixelRatio;
+  const long = Math.max(screen.width, screen.height) * devicePixelRatio;
+  // Screen dimensions can identify a preset, not the exact device or its physical curve.
+  const match = formats.findIndex(
+    ([, w, h, frame]) => frame && Math.abs(w - short) < 2 && Math.abs(h - long) < 2,
+  );
+  if (match !== -1) $('resolution').value = match;
+  else if (innerWidth < 600) $('resolution').value = '5';
+}
 format();
 function valid() {
   return $('custom').hidden || ($('cw').validity.valid && $('ch').validity.valid);
@@ -1861,11 +1873,17 @@ function svgArtwork(w, h, caption) {
       );
     }
   }
-  for (const { id, vertical, stops, opacity, color } of fadeLayers(w, h, isPhone())) {
-    const gradient = add(svg, 'linearGradient', { id, x2: vertical ? 0 : 1, y2: vertical ? 1 : 0 });
+  for (const { id, vertical, stops, opacity, color, path, line, bounds } of fadeLayers(w, h, isPhone())) {
+    if (path) {
+      add(svg, 'path', { d: path, fill: '#000' });
+      continue;
+    }
+    const [x1, y1, x2, y2] = line ?? [0, 0, vertical ? 0 : w, vertical ? h : 0];
+    const gradient = add(svg, 'linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1, y1, x2, y2 });
     for (const [offset, alpha] of stops)
       add(gradient, 'stop', { offset, 'stop-color': color, 'stop-opacity': alpha });
-    add(svg, 'rect', { width: w, height: h, fill: `url(#${id})`, opacity });
+    const [x, y, width, height] = bounds ?? [0, 0, w, h];
+    add(svg, 'rect', { x, y, width, height, fill: `url(#${id})`, opacity });
   }
   return new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
 }

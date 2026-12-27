@@ -283,7 +283,6 @@
   display: block;
   position: relative;
   height: 89%;
-  border-radius: 13.6% / 6.28%;
   isolation: isolate;
   container-type: inline-size;
   color: white;
@@ -293,7 +292,7 @@
   position: absolute;
   inset: -2.55cqw;
   z-index: -1;
-  border-radius: 15.5% / 7.2%;
+  border-radius: calc(var(--radius) + 2.55cqw);
   background: linear-gradient(110deg, #45505b, #e3e6eb 8%, #707784 17%, #434b54 54%, #c1c4cb 84%, #444957);
   box-shadow:
     inset 0 0 0 0.25cqw #ffffff6b,
@@ -326,17 +325,11 @@
   height: 12%;
   box-shadow: none;
 }
-.handset[data-frame='galaxy'] {
-  border-radius: 8% / 3.7%;
-}
-.handset[data-frame='galaxy'] .frame {
-  border-radius: 10% / 4.7%;
-}
 .handset canvas {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: inherit;
+  border-radius: var(--radius);
 }
 .handset canvas:first-of-type {
   box-shadow: 0 0 0 1.85cqw #06070a;
@@ -549,15 +542,15 @@ body:has(#paint[open]:not([inert])) #lab :is(#labControls, header button, footer
     display: none;
   }
 }
-#devices output {
+#devices output,
+#phoneRadius {
   color: var(--muted);
 }
 #devices input[type='range'] {
   height: 32px;
 }
 #devices > label:first-of-type,
-#standardEdges > label,
-#blackEdges > label {
+#standardEdges > label {
   margin-top: 12px;
 }
 #edgeWidths {
@@ -566,8 +559,12 @@ body:has(#paint[open]:not([inert])) #lab :is(#labControls, header button, footer
   gap: 10px 24px;
   margin: 14px 0 18px;
 }
+#edgeWidths > div:first-child:has(+ [hidden]) {
+  grid-column: 1 / -1;
+}
 @media (prefers-reduced-motion: no-preference) {
   #blackEdges:not([hidden]),
+  #manualCorners:not([hidden]),
   #standardEdges:not([hidden]) {
     animation: enter 0.25s var(--ease);
   }
@@ -696,7 +693,7 @@ body:has(#paint[open]:not([inert])) #lab :is(#labControls, header button, footer
   #devices .segments {
     margin: 10px 0;
   }
-  #phoneSettings h3 {
+  #blackEdges[hidden] + #phoneSettings h3 {
     position: absolute;
     clip-path: inset(100%);
   }
